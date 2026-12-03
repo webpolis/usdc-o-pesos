@@ -145,6 +145,19 @@ async function main() {
   const ok = Object.entries(snap.sources).map(([k, v]) => `${v.ok ? 'OK ' : 'ERR'} ${k}${v.error ? ' — ' + v.error : ''}`);
   console.log(ok.join('\n'));
   console.log('CORS:', JSON.stringify(snap.cors, null, 2));
+  const h = (a) => (Array.isArray(a) && a.length ? `${a.length} filas, ${a[0][0]} → ${a[a.length - 1][0]}` : 'vacío');
+  console.log('Resumen:', JSON.stringify({
+    arq: snap.usdc?.dolarapp,
+    mpTna: snap.fciMp?.rendimientos?.tnaEstimada,
+    arqPesosTna: snap.fciArq?.rendimientos?.tnaEstimada,
+    inflacion: tail(snap.inflacion, 2),
+    usCpi: snap.usCpi && { periodo: snap.usCpi.periodo, yoy: snap.usCpi.yoy, fuente: snap.usCpi.fuente },
+    remFilas: snap.rem?.length,
+    histCripto: h(snap.histCripto),
+    histMayorista: h(snap.histMayorista),
+    histMp: h(snap.histMp),
+  }));
+  if (process.env.SNAPSHOT_DUMP) console.log('SNAPSHOT_JSON ' + JSON.stringify(snap));
 }
 
 main().catch((e) => {

@@ -24,6 +24,8 @@ jobs:
 
       - name: Descargar cotizaciones, tasas e inflación
         run: node scripts/snapshot.mjs _site/data/snapshot.json
+        env:
+          SNAPSHOT_DUMP: ${{ github.event_name != 'schedule' && '1' || '' }}
 
       - name: Armar el sitio
         run: cp -r index.html assets _site/
