@@ -1,6 +1,6 @@
 # ¿USDC o pesos?
 
-Dashboard para decidir si conviene dejar los **USDC en ARQ** (o los **USD en Bank of America**) o pasarlos a **pesos en Mercado Pago** (o en ARQ Pesos), con cotizaciones, tasas, expectativas del REM, techo de la banda cambiaria e inflación (Argentina y EE.UU.) en vivo.
+Dashboard para decidir si conviene dejar los **USDC en ARQ** (o los **USD en Bank of America**) o pasarlos a **pesos** en Mercado Pago, ARQ Pesos o Brubank (Cuenta Max o el FCI SBS Ahorro Pesos), con cotizaciones, tasas, expectativas del REM, techo de la banda cambiaria e inflación (Argentina y EE.UU.) en vivo.
 
 **Sitio:** https://webpolis.github.io/usdc-o-pesos/
 
@@ -11,6 +11,7 @@ Dashboard para decidir si conviene dejar los **USDC en ARQ** (o los **USD en Ban
 - **Escenarios**: REM del BCRA, ritmo del último mes / 3 meses / 12 meses, techo de la banda (peor caso con bandas), dólar quieto y tu propia estimación.
 - **Bank of America**: dejarlos ahí, pasarlos a ARQ (ACH US$ 3) y quedarte en USDC, o pasarlos a pesos; cuántos días tarda en pagarse el costo del ACH.
 - **Inflación**: rendimiento real de cada opción medido en poder de compra en Argentina (INDEC + REM) y en EE.UU. (CPI del BLS), y la foto de los últimos 12 meses ("inflación en dólares").
+- **Brubank**: Cuenta Max (con su tope remunerado), los fondos de SBS Asset Management que distribuye Brubank medidos en dólares, y un armador de recetas para cargar los porcentajes que muestra la app.
 - **Histórico**: en qué ventanas del último año pasar a pesos le ganó a quedarse en USDC.
 
 ## Fuentes
@@ -20,6 +21,8 @@ Dashboard para decidir si conviene dejar los **USDC en ARQ** (o los **USD en Ban
 | USDC/ARS en ARQ (`dolarapp`) y otros exchanges | [CriptoYa](https://criptoya.com/) |
 | Oficial, MEP, CCL, mayorista, blue, cripto | [DolarApi](https://dolarapi.com/) |
 | Rendimiento Mercado Pago (Mercado Fondo clase A) y ARQ Pesos (MegaQM Pesos) | [ArgentinaDatos](https://argentinadatos.com/) (CNV) |
+| Fondos SBS (los de Brubank) | ArgentinaDatos (CNV) |
+| Brubank Cuenta Max (tasa y tope) | [ComparaTasas](https://comparatasas.ar/), leído por el workflow |
 | Inflación mensual | INDEC vía ArgentinaDatos |
 | Expectativas de inflación y tipo de cambio | REM del BCRA vía ArgentinaDatos |
 | Inflación EE.UU. | BLS (CPI-U), con FRED como respaldo |
