@@ -16,11 +16,12 @@ const HIST_DAYS = 800;
 
 const snap = { generatedAt: new Date().toISOString(), sources: {}, cors: {} };
 
-async function get(url, { timeout = 25000, text = false, cors = false } = {}) {
+async function get(url, { timeout = 25000, text = false, cors = false, accept = null } = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {
     const headers = { 'User-Agent': 'usdc-o-pesos/1.0 (+https://github.com/webpolis/usdc-o-pesos)' };
+    if (accept) headers.Accept = accept;
     if (cors) headers.Origin = PAGES_ORIGIN;
     const r = await fetch(url, { signal: ctl.signal, headers });
     if (cors) snap.cors[url] = r.headers.get('access-control-allow-origin');
@@ -50,6 +51,29 @@ async function source(key, fn) {
 }
 
 const tail = (arr, n) => (Array.isArray(arr) ? arr.slice(-n) : []);
+const slugify = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// Brubank Cuenta Max: no hay API pública; se lee la tabla de comparatasas.ar.
+async function brubankCuentaMax() {
+  let txt = await get('https://comparatasas.ar/', { text: true, accept: 'text/markdown', timeout: 30000 });
+  if (/<html/i.test(txt)) txt = txt.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ');
+  txt = txt.replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const out = [];
+  const re = /Brubank Cuenta Max( \(cartera seleccionada\))?/g;
+  let m;
+  while ((m = re.exec(txt))) {
+    const win = txt.slice(m.index, m.index + 500);
+    const tna = win.match(/(\d{1,2}[.,]\d{1,2})\s?%/);
+    const tope = win.match(/hasta \$\s?([\d.]+)/i) || win.match(/\$\s?(\d+)\s?M\b/);
+    const vig = win.match(/(\d{2}\/\d{2}\/\d{4})/);
+    if (!tna) continue;
+    const topeVal = tope ? (tope[0].includes('M') && !tope[0].includes('.') ? +tope[1] * 1e6 : +tope[1].replace(/\./g, '')) : null;
+    const item = { nombre: m[0], seleccionada: !!m[1], tna: parseFloat(tna[1].replace(',', '.')), tope: topeVal, vigencia: vig ? vig[1] : null };
+    if (!out.some((o) => o.nombre === item.nombre)) out.push(item);
+  }
+  if (!out.length) throw new Error('no encontré Brubank en comparatasas: ' + txt.slice(0, 200));
+  return out;
+}
 
 function pickFondo(f) {
   return {
@@ -137,6 +161,20 @@ async function main() {
       return tail(j.historico, HIST_DAYS).map((d) => [d.fecha, d.valorCuotaparte]);
     }),
     source('usCpi', usCpi),
+    source('brubank', brubankCuentaMax),
+    source('fciSbs', async () => {
+      // Fondos de SBS Asset Management: los que ofrece Brubank (Brubank es el agente colocador).
+      const j = await get(`${AD}/finanzas/fci/fondos`, { timeout: 90000 });
+      const arr = Array.isArray(j) ? j : j.fondos || [];
+      const cutoff = Date.now() - 15 * 864e5;
+      return arr
+        .filter((f) => /SBS/i.test(f.administradora || '') && /Clase A$/i.test(f.nombre || '') && f.fecha && Date.parse(f.fecha) > cutoff)
+        .map((f) => ({
+          slug: slugify(f.nombre), ...pickFondo(f), tipoRenta: f.tipoRenta, moneda: f.moneda, horizonte: f.horizonte,
+          plazoLiquidacionDias: f.plazoLiquidacionDias,
+        }))
+        .sort((a, b) => b.patrimonio - a.patrimonio);
+    }),
   ]);
 
   await mkdir(dirname(OUT), { recursive: true });
@@ -156,7 +194,9 @@ async function main() {
     histCripto: h(snap.histCripto),
     histMayorista: h(snap.histMayorista),
     histMp: h(snap.histMp),
-  }));
+    brubank: snap.brubank,
+    sbs: (snap.fciSbs || []).map((f) => `${f.slug} | ${f.tipoRenta} | ${f.moneda} | T+${f.plazoLiquidacionDias} | 30d ${f.rendimientos?.unMes} | 12m ${f.rendimientos?.doceMeses} | tna ${f.rendimientos?.tnaEstimada}`),
+  }, null, 1));
   if (process.env.SNAPSHOT_DUMP) console.log('SNAPSHOT_JSON ' + JSON.stringify(snap));
 }
 
