@@ -55,23 +55,29 @@ const slugify = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 
 // Brubank Cuenta Max: no hay API pública; se lee la tabla de comparatasas.ar.
 async function brubankCuentaMax() {
-  let txt = await get('https://comparatasas.ar/', { text: true, accept: 'text/markdown', timeout: 30000 });
-  if (/<html/i.test(txt)) txt = txt.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ');
-  txt = txt.replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
-  const out = [];
-  const re = /Brubank Cuenta Max( \(cartera seleccionada\))?/g;
-  let m;
-  while ((m = re.exec(txt))) {
-    const win = txt.slice(m.index, m.index + 500);
-    const tna = win.match(/(\d{1,2}[.,]\d{1,2})\s?%/);
-    const tope = win.match(/hasta \$\s?([\d.]+)/i) || win.match(/\$\s?(\d+)\s?M\b/);
-    const vig = win.match(/(\d{2}\/\d{2}\/\d{4})/);
-    if (!tna) continue;
-    const topeVal = tope ? (tope[0].includes('M') && !tope[0].includes('.') ? +tope[1] * 1e6 : +tope[1].replace(/\./g, '')) : null;
-    const item = { nombre: m[0], seleccionada: !!m[1], tna: parseFloat(tna[1].replace(',', '.')), tope: topeVal, vigencia: vig ? vig[1] : null };
-    if (!out.some((o) => o.nombre === item.nombre)) out.push(item);
-  }
-  if (!out.length) throw new Error('no encontré Brubank en comparatasas: ' + txt.slice(0, 200));
+  const clean = (t) => t.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const parse = (txt) => {
+    const out = [];
+    const re = /Brubank\s+Cuenta\s+Max(\s*\(cartera seleccionada\))?/g;
+    let m;
+    while ((m = re.exec(txt))) {
+      const win = txt.slice(m.index, m.index + 600);
+      const tna = win.match(/(\d{1,2}[.,]\d{1,2})\s?%/);
+      if (!tna) continue;
+      const t1 = win.match(/hasta \$\s?([\d.]{5,})/i);
+      const t2 = win.match(/L[ií]mite:?\s*\$\s?(\d+(?:[.,]\d+)?)\s?M\b/i);
+      const tope = t1 ? +t1[1].replace(/\./g, '') : t2 ? parseFloat(t2[1].replace(',', '.')) * 1e6 : null;
+      const vig = win.match(/(\d{2}\/\d{2}\/\d{4})/);
+      const item = { nombre: m[0].replace(/\s+/g, ' ').trim(), seleccionada: !!m[1], tna: parseFloat(tna[1].replace(',', '.')), tope, vigencia: vig ? vig[1] : null };
+      if (!out.some((o) => o.seleccionada === item.seleccionada)) out.push(item);
+    }
+    return out;
+  };
+  let out = [];
+  try { out = parse(clean(await get('https://comparatasas.ar/', { text: true, accept: 'text/markdown', timeout: 30000 }))); } catch { /* sigue */ }
+  if (!out.length) out = parse(clean(await get('https://comparatasas.ar/', { text: true, accept: 'text/html', timeout: 30000 })));
+  if (!out.length) throw new Error('no encontré Brubank Cuenta Max en comparatasas.ar');
   return out;
 }
 
@@ -169,6 +175,7 @@ async function main() {
       const cutoff = Date.now() - 15 * 864e5;
       return arr
         .filter((f) => /SBS/i.test(f.administradora || '') && /Clase A$/i.test(f.nombre || '') && f.fecha && Date.parse(f.fecha) > cutoff)
+        .filter((f) => f.rendimientos && (f.rendimientos.unMes || f.rendimientos.doceMeses))
         .map((f) => ({
           slug: slugify(f.nombre), ...pickFondo(f), tipoRenta: f.tipoRenta, moneda: f.moneda, horizonte: f.horizonte,
           plazoLiquidacionDias: f.plazoLiquidacionDias,
