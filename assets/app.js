@@ -1,791 +1,503 @@
-/* ¿USDC o pesos? — lógica del dashboard.
- * Todo corre en el navegador. Cotizaciones y tasas se piden en vivo a APIs públicas
- * con CORS. Lo que no tiene API (Brubank Cuenta Max, IPC de EE.UU., históricos)
- * llega en data/snapshot.json, que GitHub Actions regenera cada 2 horas. Si nada
- * carga, se usan valores de referencia del 3/12/2026.
- */
-'use strict';
-(() => {
-  // ---------------------------------------------------------------- fuentes
-  const AD = 'https://api.argentinadatos.com/v1';
-  const URLS = {
-    usdc: 'https://criptoya.com/api/usdc/ars/1',
-    dolares: 'https://dolarapi.com/v1/dolares',
-    fciMp: `${AD}/finanzas/fci/fondos/mercado-fondo-clase-a`,
-    fciArq: `${AD}/finanzas/fci/fondos/megaqm-pesos-clase-a`,
-    fciSbsAhorro: `${AD}/finanzas/fci/fondos/sbs-ahorro-pesos-clase-a`,
-    inflacion: `${AD}/finanzas/indices/inflacion`,
-    rem: `${AD}/finanzas/rem/ultimo`,
-    cuentasUsd: `${AD}/finanzas/cuentas-remuneradas-usd`,
-    histCripto: `${AD}/cotizaciones/dolares/cripto`,
-    histMayorista: `${AD}/cotizaciones/dolares/mayorista`,
-    histMp: `${AD}/finanzas/fci/fondos/mercado-fondo-clase-a/historico`,
+/* ¿Dólares o pesos? — la parte que se ve y se toca. Las cuentas están en modelo.js */
+import {
+  P, D, ESTADO, FUENTES, LUGARES, ESCENARIOS, MES, DIA, leerParametros, guardarParametros, cargarSnapshot, cargarVivo,
+  hayDatos, calcular, aMensual, ranking, traerBofa, fondos, changuito, inflaciones, semanas, serieTecho, techo, lugarDisponible, fecha,
+} from './modelo.js?v=3';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const fin = Number.isFinite;
+const nfs = {};
+const n = (v, d = 0) => (nfs[d] ||= new Intl.NumberFormat('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })).format(v);
+const signo = (v, d) => { const r = +Math.abs(v).toFixed(d); return (r === 0 ? '' : v > 0 ? '+' : '−') + n(r, d); };
+const pct = (v, d = 1) => signo(v * 100, d) + '%';
+const pctS = (v, d = 1) => n(v * 100, d) + '%';
+const pesos = (v, d = 0) => '$' + n(v, d);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ico = (id, c = '') => `<svg class="i ${c}"><use href="#i-${id}"/></svg>`;
+const color = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+const ancho = matchMedia('(min-width: 980px)');
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const dia = (t) => { const d = new Date(t); return `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
+const PLAZOS = { 7: '7 días', 30: '1 mes', 90: '3 meses', 180: '6 meses', 365: '1 año' };
+const plazo = (h) => PLAZOS[h] || `${h} días`;
+
+let m = null;          // último cálculo
+let ganador = null;    // para festejar solo cuando cambia
+let escala = null;     // escala fija mientras (y después de) arrastrar la moneda
+let verTodos = false;
+let semanaSel = null;
+
+/* ------------------------------------------------------------ contador animado */
+const contando = new WeakMap();
+function contar(el, a, formato, ya = false) {
+  const de = contando.get(el)?.v ?? 0;
+  cancelAnimationFrame(contando.get(el)?.raf);
+  if (ya || quieto.matches || Math.abs(a - de) < 1e-9) { contando.set(el, { v: a }); el.textContent = formato(a); return; }
+  const t0 = performance.now();
+  const paso = (t) => {
+    const k = Math.min(1, (t - t0) / 900);
+    const v = de + (a - de) * (1 - (1 - k) ** 3);
+    el.textContent = formato(v);
+    contando.set(el, { v, raf: k < 1 ? requestAnimationFrame(paso) : 0 });
   };
-  const SOURCE_INFO = {
-    usdc: ['USDC/ARS en ARQ y exchanges', 'CriptoYa', 'https://criptoya.com/'],
-    dolares: ['Oficial, MEP, CCL, mayorista', 'DolarApi', 'https://dolarapi.com/'],
-    fciMp: ['Mercado Pago (Mercado Fondo A)', 'ArgentinaDatos/CNV', 'https://argentinadatos.com/'],
-    fciArq: ['ARQ Pesos (MegaQM Pesos A)', 'ArgentinaDatos/CNV', 'https://argentinadatos.com/'],
-    fciSbsAhorro: ['Brubank · SBS Ahorro Pesos A', 'ArgentinaDatos/CNV', 'https://argentinadatos.com/'],
-    fciSbs: ['Fondos SBS que ofrece Brubank', 'ArgentinaDatos/CNV', 'https://www.brubank.com/fondos-comunes-de-inversion'],
-    brubank: ['Brubank Cuenta Max', 'ComparaTasas', 'https://comparatasas.ar/'],
-    inflacion: ['Inflación mensual', 'INDEC', 'https://argentinadatos.com/'],
-    rem: ['Expectativas (REM)', 'BCRA', 'https://www.bcra.gob.ar/relevamiento-de-expectativas-de-mercado-rem/'],
-    cuentasUsd: ['Cuentas en USD (bancos AR)', 'ArgentinaDatos', 'https://argentinadatos.com/'],
-    usCpi: ['Inflación EE.UU.', 'BLS', 'https://www.bls.gov/cpi/'],
-    histCripto: ['Histórico dólar cripto', 'ArgentinaDatos', 'https://argentinadatos.com/'],
-    histMayorista: ['Histórico mayorista', 'ArgentinaDatos', 'https://argentinadatos.com/'],
-    histMp: ['Histórico Mercado Fondo', 'ArgentinaDatos/CNV', 'https://argentinadatos.com/'],
+  contando.set(el, { v: de, raf: requestAnimationFrame(paso) });
+}
+
+/* ------------------------------------------------------------ la carrera */
+function calcularEscala() {
+  const base = 1.03 ** (m.h / MES) - 1;
+  const a = [m.pesos, m.sel.dolar];
+  const hi = Math.max(base, m.pesos * 1.3, m.sel.dolar * 1.12);
+  return { lo: Math.min(0, ...a) * 1.15, hi, h: m.h };
+}
+const MARGEN = [44, 40];
+const equis = (v, W) => MARGEN[0] + ((v - escala.lo) / (escala.hi - escala.lo)) * (W - MARGEN[0] - MARGEN[1]);
+
+function correr(arrastrando = false) {
+  const { pesos: a, sel, h } = m;
+  const quien = m.empate ? 'empate' : sel.dif > 0 ? 'pesos' : 'dolar';
+  document.body.dataset.gana = quien;
+  $('meta[name=theme-color]').content = color(`--cielo-${quien}`);
+  if (!escala || escala.h !== h || (P.esc !== 'manual' && !arrastrando)) escala = calcularEscala();
+  $('#pista').classList.toggle('arrastra', arrastrando);
+
+  const W = $('#callePesos').clientWidth;
+  const x0 = equis(0, W);
+  const mover = (calle, movil, v, radio) => {
+    const x = Math.max(8, Math.min(W - 8, equis(v, W)));
+    movil.style.setProperty('--x', x + 'px');
+    movil.style.setProperty('--rot', ((x - x0) / (2 * Math.PI * radio)) * 360 + 'deg');
+    const e = calle.querySelector('.estela');
+    e.style.left = Math.min(x, x0) + 'px';
+    e.style.width = Math.abs(x - x0) + 'px';
+    return x;
   };
-  const BY_SNAPSHOT = new Set(['usCpi', 'histCripto', 'histMayorista', 'histMp', 'brubank', 'fciSbs']);
-  const REF = {
-    usdc: { dolarapp: { ask: 1745.06, totalAsk: 1745.06, bid: 1738.76, totalBid: 1738.76 } },
-    dolares: [
-      { casa: 'oficial', compra: 1590, venta: 1640 }, { casa: 'blue', compra: 1650, venta: 1670 },
-      { casa: 'bolsa', compra: 1651.7, venta: 1659.5 }, { casa: 'contadoconliqui', compra: 1747.4, venta: 1750.7 },
-      { casa: 'mayorista', compra: 1606, venta: 1615 }, { casa: 'cripto', compra: 1741.28, venta: 1753.16 },
-    ],
-    fciMp: { nombre: 'Mercado Fondo - Clase A', fecha: '2026-12-02', rendimientos: { tnaEstimada: 18.7401, unMes: 1.5734, doceMeses: 22.2445 } },
-    fciArq: { nombre: 'MEGAQM Pesos - Clase A', fecha: '2026-12-02', rendimientos: { tnaEstimada: 18.9591, unMes: 1.5617, doceMeses: 22.2273 } },
-    fciSbsAhorro: { nombre: 'SBS Ahorro Pesos - Clase A', fecha: '2026-12-02', rendimientos: { tnaEstimada: 19.0113, unMes: 1.585, doceMeses: 21.7744 } },
-    brubank: [
-      { nombre: 'Brubank Cuenta Max', seleccionada: false, tna: 19, tope: 1e6, vigencia: '02/12/2026' },
-      { nombre: 'Brubank Cuenta Max (cartera seleccionada)', seleccionada: true, tna: 22, tope: 2e6, vigencia: '02/12/2026' },
-    ],
-    inflacion: [
-      ['2025-11-30', 2.5], ['2025-12-31', 2.8], ['2026-01-31', 2.9], ['2026-02-28', 2.9], ['2026-03-31', 3.4], ['2026-04-30', 2.6],
-      ['2026-05-31', 2.1], ['2026-06-30', 1.9], ['2026-07-31', 2.1], ['2026-08-31', 1.7], ['2026-09-30', 1.9], ['2026-10-31', 2.2],
-    ].map(([fecha, valor]) => ({ fecha, valor })),
-    usCpi: { periodo: '2026-09', yoy: 3.74, fuente: 'BLS' },
+  $('#llegada').style.setProperty('--x', mover($('#callePesos'), $('#bici'), a, 13) + 'px');
+  mover($('#calleDolar'), $('#moneda'), sel.dolar, 27);
+  const d = Math.max(Math.abs(a), Math.abs(sel.dolar)) < 0.1 ? 2 : 1;
+  const marca = (g) => (g ? ico('trophy') : '');
+  $('#pasoPesos').innerHTML = marca(quien === 'pesos') + pct(a, d);
+  $('#pasoDolar').innerHTML = marca(quien === 'dolar') + pct(sel.dolar, d);
+  $('#carrilPesos').classList.toggle('gano', quien === 'pesos');
+  $('#carrilDolar').classList.toggle('gano', quien === 'dolar');
+  $('#dolarComo').textContent = ESCENARIOS[sel.id][1];
+
+  const mon = $('#moneda');
+  mon.setAttribute('aria-valuemin', (aMensual(Math.max(-0.5, escala.lo), h) * 100).toFixed(1));
+  mon.setAttribute('aria-valuemax', (aMensual(escala.hi, h) * 100).toFixed(1));
+  mon.setAttribute('aria-valuenow', (aMensual(sel.dolar, h) * 100).toFixed(1));
+  mon.setAttribute('aria-valuetext', `${pct(sel.dolar, d)} en ${plazo(h)}. ${quien === 'pesos' ? 'Ganan los pesos' : quien === 'dolar' ? 'Gana el dólar' : 'Empate'}`);
+
+  if (!arrastrando) dibujarRegla(W);
+  $('#titular').innerHTML = { pesos: 'Pasate<br>a pesos', dolar: 'Quedate<br>en dólares', empate: 'Da casi<br>lo mismo' }[quien];
+  $('#premio').hidden = false;
+  contar($('#ventaja'), Math.abs(m.ventaja), (v) => `+${n(v, 2)} USDC`, arrastrando);
+  $('#ventajaDe').textContent = `de ventaja en ${plazo(h)}, con `;
+  $('#monto').textContent = `${n(m.Q, m.Q % 1 ? 2 : 0)} USDC`;
+  if (ganador !== quien) { if (quien !== 'empate') festejar(quien); ganador = quien; }
+}
+
+function dibujarRegla(W) {
+  const rango = escala.hi - escala.lo;
+  const paso = [0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((p) => rango / p <= 5) || 1;
+  const s = [];
+  for (let v = Math.ceil(escala.lo / paso) * paso; v <= escala.hi + 1e-9; v += paso) {
+    const x = equis(v, W);
+    if (x > W - 14) break;
+    s.push(`<span style="left:${x}px">${Math.abs(v) < 1e-9 ? 'Hoy' : n(v * 100, paso < 0.005 ? 2 : paso < 0.01 ? 1 : 0) + '%'}</span>`);
+  }
+  $('#regla').innerHTML = s.join('');
+}
+
+function festejar(quien) {
+  if (quieto.matches) return;
+  const c = quien === 'pesos' ? ['#9fd2f7', '#ffffff', '#ffc531'] : ['#a5e8c3', '#ffffff', '#ffc531'];
+  const caja = $('#papelitos');
+  caja.innerHTML = Array.from({ length: 30 }, (_, i) =>
+    `<i style="left:${Math.random() * 100}%;background:${c[i % 3]};--x:${Math.random() * 90 - 45}px;--g:${Math.random() * 720 - 360}deg;--d:${1.3 + Math.random() * 1.1}s;--a:${0.35 + Math.random() * 0.5}s"></i>`).join('');
+  clearTimeout(festejar.t);
+  festejar.t = setTimeout(() => { caja.innerHTML = ''; }, 3400);
+}
+
+/* Cada futuro es un dibujito: la línea que sube es el dólar; la punteada, hasta dónde llega la bici. */
+function futuros() {
+  const orden = ['rem', 'cero', 'm1', 'm3', 'm12', 'techo'].filter((k) => m.esc[k]);
+  const vals = orden.filter((k) => k !== 'techo').map((k) => m.esc[k].dolar);
+  const lo = Math.min(0, m.pesos, ...vals);
+  const hi = Math.max(m.pesos * 2, 0.002, ...vals) * 1.08;
+  const y = (v) => 42 - ((Math.min(v, hi) - lo) / (hi - lo)) * 38;
+  $('#futuros').innerHTML = orden.map((k) => {
+    const e = m.esc[k];
+    const gana = Math.abs(e.dif) < 0.0005 ? 'e' : e.dif > 0 ? 'p' : 'd';
+    const fuera = e.dolar > hi;
+    const xf = fuera ? 58 : 92;
+    return `<button type="button" data-e="${k}" aria-pressed="${m.sel.id === k}" aria-label="${esc(ESCENARIOS[k][0])}: el dólar ${pct(e.dolar)}. ${gana === 'p' ? 'Ganan los pesos' : gana === 'd' ? 'Gana el dólar' : 'Empate'}">
+      <svg class="dibujo" viewBox="0 0 100 46" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="4" x2="96" y1="${y(m.pesos)}" y2="${y(m.pesos)}" stroke="var(--pesos)" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+        <line x1="6" y1="${y(0)}" x2="${xf}" y2="${y(e.dolar)}" stroke="var(--dolar)" stroke-width="3.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        ${fuera ? `<path d="M${xf - 9} ${y(e.dolar) + 5}L${xf} ${y(e.dolar)}l1 11" fill="none" stroke="var(--dolar)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}
+      </svg>
+      <span class="n">${ESCENARIOS[k][0]}</span>
+      <span class="v">${pct(e.dolar)}<span class="sello ${gana}">${ico({ p: 'bike', d: 'banknote', e: 'equal' }[gana])}</span></span>
+    </button>`;
+  }).join('');
+}
+
+function suma() {
+  // tres pasos encadenados, para que la cuenta cierre justo
+  const conCosto = (m.gPesos * m.q.bid) / m.q.ask;
+  $('#suma').innerHTML = [
+    ['piggy-bank', pct(m.gPesos - 1, 2), `rinde ${LUGARES[m.lugar].nombre}`],
+    ['repeat', pct(conCosto - m.gPesos, 2), 'cambiar ida y vuelta'],
+    ['wallet', pct(1 + m.pesos - conCosto, 2), 'lo que dejás de ganar en USDC'],
+  ].map(([i, v, t]) => `<span>${ico(i)}<b>${v}</b>${esc(t)}</span>`).join('') + `<span class="total">${ico('bike')}<b>${pct(m.pesos, 2)}</b>avanza la bici</span>`;
+}
+
+/* ------------------------------------------------------------ dónde */
+function barra(v, max, min, tipo) {
+  const cero = (-min / (max - min)) * 100;
+  const w = (Math.abs(v) / (max - min)) * 100;
+  return `<div class="barra-d" style="--cero:${cero}%"><i class="${tipo} ${v >= 0 ? 'der' : 'izq'}" style="left:${v >= 0 ? cero : cero - w}%;width:${w}%"></i></div>`;
+}
+let ordenPrevio = {};
+function donde() {
+  const r = ranking(m);
+  $('#rankDe').textContent = `Lo que ganás o perdés en ${plazo(m.h)} con ${n(m.Q)} USDC, si el dólar ${m.sel.dolar < -0.0005 ? `baja ${pctS(-m.sel.dolar)}` : m.sel.dolar < 0.0005 ? 'queda quieto' : `sube ${pctS(m.sel.dolar)}`}`;
+  const max = Math.max(0, ...r.map((x) => x.gana)), min = Math.min(0, ...r.map((x) => x.gana));
+  const cierto = max - min || 1;
+  const antes = Object.fromEntries($$('#rank li').map((li) => [li.dataset.id, li.getBoundingClientRect().top]));
+  $('#rank').innerHTML = r.map((x, i) => {
+    const L = LUGARES[x.id];
+    const t = L.pesos ? 'p' : 'd';
+    const tope = x.t?.recortada ? `<span class="chapa">${ico('lock')}rinde solo hasta ${pesos(x.t.tope / 1e6)} M</span>` : '';
+    const adentro = `<span class="icono ${t}">${ico(L.icono)}${i === 0 ? `<span class="oro">${ico('trophy')}</span>` : ''}</span>
+      <span class="nm"><span>${esc(L.nombre)} ${x.id === P.lugar ? `<span class="chapa">${ico('bike')}corre hoy</span>` : tope}</span><b>${signo(x.gana, 2)}</b></span>
+      ${barra(x.gana, max || cierto * 0.02, min, t)}`;
+    return `<li data-id="${x.id}">${adentro}</li>`;
+  }).join('');
+  if (!quieto.matches) {
+    for (const li of $$('#rank li')) { // las filas se deslizan a su nuevo puesto
+      const dy = antes[li.dataset.id] - li.getBoundingClientRect().top;
+      if (antes[li.dataset.id] && Math.abs(dy) > 2) li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.22,.8,.24,1)' });
+    }
+  }
+
+  const v = traerBofa();
+  $('#vjBofa').textContent = `US$ ${n(v.B)}`;
+  $('#vjArq').textContent = `${n(P.yArq, P.yArq % 1 ? 1 : 0)}% al año`;
+  $('#vjCosto').textContent = `−US$ ${n(P.fee, P.fee % 1 ? 2 : 0)}`;
+  if (!fin(v.dia)) { $('#repago').innerHTML = '<p>No: con estas tasas nunca recuperás el costo del envío.</p>'; return; }
+  const total = Math.max(365, v.dia * 1.3);
+  const px = (v.dia / total) * 100;
+  const d = Math.ceil(v.dia);
+  $('#repago').innerHTML = `<div class="linea-t" role="img" aria-label="Recuperás el costo a los ${d} días">
+      <i style="left:${px}%"></i><u style="left:${px}%"></u>
+      <span class="arriba ${px < 22 ? 'izq' : px > 78 ? 'der' : ''}" style="left:${px < 22 ? 0 : px}%">Recuperás el costo: día ${n(d)}</span>
+      <span class="abajo izq" style="left:0">Hoy</span><span class="abajo der" style="left:100%">${total > 366 ? n(total / 365, 1) + ' años' : '1 año'}</span></div>
+    <p>${v.anual > 0 ? `Sí, si los dejás más de ${n(d)} días. En un año ganás US$ ${n(v.anual, 2)}.` : `Solo si los dejás más de ${n(d)} días.`}</p>`;
+}
+
+function ajies(k) { return k ? `<span class="ajies" role="img" aria-label="Riesgo ${k} de 3">${'<svg class="aji"><use href="#i-aji"/></svg>'.repeat(k)}</span>` : ''; }
+function dibujarFondos() {
+  const todos = fondos();
+  const prin = todos.filter((f) => f.principal >= 0);
+  const lista = (verTodos || !prin.length ? todos : prin).slice().sort((a, b) => b.contra - a.contra);
+  const max = Math.max(0.01, ...lista.map((f) => f.contra)), min = Math.min(0, ...lista.map((f) => f.contra));
+  $('#fondos').innerHTML = lista.map((f) => `<li><span class="nm"><span>${esc(f.nombre)}${ajies(f.picante)}${f.usd ? ' <span class="chapa">en US$</span>' : ''}</span><b>${pct(f.contra)}</b></span>${barra(f.contra, max, min, f.contra >= 0 ? 'p' : 'd')}</li>`).join('');
+  $('#masFondos').hidden = !prin.length || todos.length === prin.length;
+  $('#masFondos').textContent = verTodos ? 'Ver menos' : `Ver los ${todos.length} fondos`;
+}
+
+const sector = (a, b, r = 56) => {
+  if (b - a >= 0.9999) return `<circle cx="80" cy="80" r="${r}"`;
+  const pt = (t) => [80 + r * Math.sin(t * 2 * Math.PI), 80 - r * Math.cos(t * 2 * Math.PI)].map((z) => z.toFixed(2)).join(' ');
+  return `<path d="M80 80L${pt(a)}A${r} ${r} 0 ${b - a > 0.5 ? 1 : 0} 1 ${pt(b)}Z"`;
+};
+function receta(reconstruir = true) {
+  const f = Object.fromEntries(fondos().map((x) => [x.slug, x]));
+  if (!Object.keys(f).length) return;
+  const tot = P.receta.reduce((s, r) => s + (f[r.slug] ? +r.w : 0), 0);
+  let a = 0, da = 0, pic = 0;
+  const partes = P.receta.map((r, i) => {
+    const w = tot && f[r.slug] ? r.w / tot : 0;
+    const s = w > 0 ? sector(a, a + w) + ` fill="var(--r${i + 1})" stroke="var(--papel)" stroke-width="2"/>` : '';
+    a += w;
+    if (f[r.slug]) { da += w * f[r.slug].contra; pic += w * f[r.slug].picante; }
+    return { s, w };
+  });
+  $('#plato').innerHTML = '<circle class="borde" cx="80" cy="80" r="78"/><circle class="fondo" cx="80" cy="80" r="62"/>' + partes.map((p) => p.s).join('');
+  $('#recetaDa').innerHTML = tot ? `<b>${pct(da)}</b>contra el dólar en un año<br>${ajies(Math.round(pic)) || 'Sin picante'}` : 'Mové las barras para servir el plato.';
+  if (reconstruir) {
+    const ops = Object.values(f).sort((x, y) => x.nombre.localeCompare(y.nombre)).map((x) => `<option value="${esc(x.slug)}">${esc(x.nombre)}</option>`).join('');
+    $('#ingredientes').innerHTML = P.receta.map((r, i) => `<div class="ing"><span class="co" style="background:var(--r${i + 1})"></span><select data-i="${i}" aria-label="Fondo ${i + 1}">${ops}</select><b></b><button type="button" data-quitar="${i}" aria-label="Quitar fondo" ${P.receta.length < 2 ? 'hidden' : ''}>${ico('x', 'chico')}</button><input type="range" min="0" max="100" step="5" value="${r.w}" data-i="${i}" aria-label="Porción del fondo ${i + 1}"></div>`).join('');
+    $$('#ingredientes select').forEach((s) => { s.value = P.receta[s.dataset.i].slug; });
+  }
+  $$('#ingredientes b').forEach((b, i) => { b.textContent = n(partes[i].w * 100) + '%'; });
+  $('#masIngrediente').hidden = P.receta.length >= 4;
+}
+
+/* ------------------------------------------------------------ precios: el changuito */
+const COSAS = ['milk', 'apple', 'egg', 'croissant', 'beef', 'carrot', 'banana', 'fish', 'coffee', 'cookie', 'cherry', 'pizza', 'grape', 'citrus', 'soup', 'wheat', 'salad', 'ham', 'cake', 'sandwich', 'nut', 'cup-soda', 'candy', 'ice-cream-cone', 'donut'];
+function carrito(titulo, icono, c, r) {
+  const faltan = r < 0 ? Math.min(25, Math.round(-r * 25)) : 0;
+  const sobran = r > 0 ? Math.min(10, Math.round(r * 25)) : 0;
+  const items = COSAS.map((k, i) => `<svg class="i ${i >= 25 - faltan ? 'no' : ''}" style="--k:${i}"><use href="#i-${k}"/></svg>`).join('')
+    + COSAS.slice(0, sobran).map((k, i) => `<svg class="i extra" style="--k:${25 + i}"><use href="#i-${k}"/></svg>`).join('');
+  const que = Math.abs(r) < 0.005 ? 'Comprás casi lo mismo' : r < 0 ? (faltan ? `De 25 productos, perdés ${faltan}` : 'Comprás un poquito menos') : sobran ? `Sumás ${sobran} a tus 25` : 'Comprás un poquito más';
+  return `<div class="carrito" style="--c:var(--${c})"><h3>${ico(icono)}${esc(titulo)}</h3><p class="cuanto">${pct(r)}</p><p class="que">${que}</p><div class="canasto" role="img" aria-label="${que}"><div>${items}</div></div></div>`;
+}
+function precios() {
+  $('#carritoFuturo').textContent = `En ${plazo(m.h)}`;
+  const c = changuito(m, P.carrito);
+  if (!c) { $('#carritos').innerHTML = ''; $('#carritoDe').textContent = 'Todavía no cargó la historia de precios.'; return; }
+  $('#carritoDe').textContent = P.carrito === 'pasado'
+    ? `Los precios subieron ${pctS(c.precios, 0)}. Así quedó tu changuito.`
+    : `Los precios subirían ${pctS(c.precios)}. Así quedaría tu changuito, con el dólar ${ESCENARIOS[m.sel.id][1]}.`;
+  $('#carritos').innerHTML = carrito(LUGARES[c.lugar].nombre, 'bike', 'pesos', c.pesos) + carrito('USDC en ARQ', 'banknote', 'dolar', c.usdc);
+  const i = inflaciones();
+  const mes = i.fecha ? MESES[+i.fecha.slice(5, 7) - 1] : '';
+  $('#fuegos').innerHTML = [
+    fin(i.mes) && `<div>${ico('flame')}<b>${pctS(i.mes)}</b>Argentina, en ${mes}</div>`,
+    fin(i.eeuu) && `<div>${ico('flame')}<b>${pctS(i.eeuu)}</b>EE.UU., en un año</div>`,
+    fin(i.eeuu) && `<div>${ico('plane')}<b>${pct((1 + P.yArq / 100) / (1 + i.eeuu) - 1)}</b>tus USDC por año, si gastás afuera</div>`,
+  ].filter(Boolean).join('');
+}
+
+/* ------------------------------------------------------------ historia */
+function historia() {
+  const s = semanas();
+  if (!s?.lista.length) { $('#histDe').textContent = 'Todavía no cargó la historia.'; return; }
+  const L = s.lista;
+  const p = L.filter((x) => x.r > 0).length;
+  $('#histDe').textContent = `52 carreras de ${plazo(s.H)}, una por semana. Más grande, más ventaja.`.replace('52', L.length);
+  $('#cinchada').innerHTML = `<div class="p" style="flex-grow:${p}">${ico('bike')}${p}<small>la bici</small></div><div class="d" style="flex-grow:${L.length - p}"><small>el dólar</small>${L.length - p}${ico('banknote')}</div>`;
+  $('#cinchada').setAttribute('role', 'img');
+  $('#cinchada').setAttribute('aria-label', `La bici ganó ${p} y el dólar ${L.length - p}`);
+  const tope = L.map((x) => Math.abs(x.r)).sort((a, b) => a - b)[Math.floor(L.length * 0.95)] || 0.01;
+  const grupos = new Map();
+  L.forEach((x, i) => { const d = new Date(x.s); const k = d.getUTCFullYear() * 12 + d.getUTCMonth(); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push([x, i]); });
+  if (semanaSel === null || semanaSel >= L.length) semanaSel = L.length - 1;
+  $('#burbujas').innerHTML = [...grupos].map(([k, xs]) => `<div>${xs.map(([x, i]) => {
+    const t = 8 + 17 * Math.sqrt(Math.min(1, Math.abs(x.r) / tope));
+    return `<button type="button" class="${x.r > 0 ? 'p' : 'd'}" data-s="${i}" aria-pressed="${i === semanaSel}" style="--t:${t.toFixed(1)}px;--k:${i}" aria-label="Desde el ${dia(x.s)}: ${x.r > 0 ? 'ganó la bici' : 'ganó el dólar'} por ${pctS(Math.abs(x.r))}"><i></i></button>`;
+  }).join('')}<small>${MESES[k % 12]}</small></div>`).join('');
+  const x = L[semanaSel];
+  $('#burbujaDe').innerHTML = `<span class="sello ${x.r > 0 ? 'p' : 'd'}">${ico(x.r > 0 ? 'bike' : 'banknote')}</span><span>${dia(x.s)} al ${dia(x.e)}: <b>${x.r > 0 ? 'ganó la bici' : 'ganó el dólar'} por ${pctS(Math.abs(x.r))}</b></span>`;
+}
+
+/* ------------------------------------------------------------ techo */
+function dibujarTecho() {
+  const c = techo(m.t0);
+  const may = m.q.mayorista;
+  $('#techoDe').textContent = may ? `Al dólar mayorista le falta ${pctS(c / may - 1, 0)} para tocar el techo` : '';
+  const S = serieTecho(m);
+  const caja = $('#grafico');
+  const W = caja.clientWidth || 340, H = 240, bi = 24, izq = 4, der = 4;
+  const vals = S.flatMap((x) => [x.techo, x.usdc, x.may]).filter(fin);
+  const lo = Math.min(...vals) * 0.985, hi = Math.max(...vals) * 1.03;
+  const x = (i) => izq + (i / (S.length - 1)) * (W - izq - der);
+  const y = (v) => H - bi - ((v - lo) / (hi - lo)) * (H - bi - 14);
+  const linea = (k) => { let d = '', sube = true; S.forEach((p, i) => { if (!fin(p[k])) return; d += `${sube ? 'M' : 'L'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`; sube = false; }); return d; };
+  const iHoy = S.findIndex((p) => p.t === m.t0);
+  // lo que le falta: el espacio entre el mayorista y el techo
+  const pas = S.map((q, i) => [q, i]).filter(([q]) => fin(q.may));
+  const area = pas.length ? 'M' + pas.map(([q, i]) => `${x(i).toFixed(1)} ${y(q.techo).toFixed(1)}`).join('L') + 'L' + pas.slice().reverse().map(([q, i]) => `${x(i).toFixed(1)} ${y(q.may).toFixed(1)}`).join('L') + 'Z' : '';
+  const alto = Math.min(...S.map((q, i) => (fin(q.usdc) && x(i) > x(iHoy) - 75 ? y(q.usdc) : Infinity)));
+  const meses = S.map((p, i) => [new Date(p.t), i]).filter(([d]) => d.getUTCDate() === 1 && d.getUTCMonth() % 3 === 0);
+  const usd = m.q.vivoAsk;
+  caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Dólar y techo desde ${dia(S[0].t)}">
+    <path d="${area}" fill="var(--dolar-claro)" opacity=".7"/>
+    <line x1="${x(iHoy)}" x2="${x(iHoy)}" y1="8" y2="${H - bi}" stroke="var(--linea)" stroke-width="2"/>
+    <path d="${linea('techo')}" fill="none" stroke="var(--tinta)" stroke-width="2" stroke-dasharray="6 5"/>
+    <path class="trazo" pathLength="1" d="${linea('may')}" fill="none" stroke="var(--tinta2)" stroke-width="2" stroke-linejoin="round"/>
+    <path class="trazo" pathLength="1" d="${linea('usdc')}" fill="none" stroke="var(--dolar)" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="${x(iHoy)}" cy="${y(usd)}" r="6" fill="var(--dolar)" stroke="var(--fondo)" stroke-width="2"/>
+    <text x="${x(iHoy) - 10}" y="${alto - 8}" text-anchor="end" font-size="14" font-weight="750" fill="var(--tinta)">USDC ${pesos(usd)}</text>
+    <text x="${x(iHoy) - 10}" y="${y(c) - 11}" text-anchor="end" font-size="14" font-weight="750" fill="var(--tinta)">Techo ${pesos(c)}</text>
+    ${meses.filter(([, i]) => Math.abs(x(i) - x(iHoy)) > 34).map(([d, i]) => `<text x="${Math.max(14, x(i))}" y="${H - 5}" text-anchor="middle" font-size="12" fill="var(--tinta2)">${MESES[d.getUTCMonth()]}</text>`).join('')}
+    <text x="${x(iHoy)}" y="${H - 5}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--tinta)">Hoy</text>
+    <line class="cruz" y1="8" y2="${H - bi}" stroke="var(--tinta)" stroke-width="1" visibility="hidden"/>
+  </svg><div class="globo" hidden></div>`;
+  const globo = caja.querySelector('.globo'), cruz = caja.querySelector('.cruz');
+  caja.onpointermove = caja.onpointerdown = (e) => {
+    const r = caja.getBoundingClientRect();
+    const i = Math.max(0, Math.min(S.length - 1, Math.round(((e.clientX - r.left - izq) / (W - izq - der)) * (S.length - 1))));
+    const p = S[i];
+    cruz.setAttribute('x1', x(i)); cruz.setAttribute('x2', x(i)); cruz.setAttribute('visibility', 'visible');
+    globo.hidden = false;
+    globo.innerHTML = `<b>${dia(p.t)}</b><br>Techo ${pesos(p.techo)}${fin(p.usdc) ? `<br>USDC ${pesos(p.usdc)}` : ''}${fin(p.may) ? `<br>Mayorista ${pesos(p.may)}` : ''}`;
+    const gw = globo.offsetWidth;
+    globo.style.left = Math.max(0, Math.min(W - gw, x(i) + (x(i) > W / 2 ? -gw - 10 : 10))) + 'px';
+    globo.style.top = `${H - bi - globo.offsetHeight - 6}px`;
   };
-  // Recetas que muestra la app de Brubank (la composición se ve dentro de la app).
-  const RECETAS = ['Mix de manzana', 'Ensalada verde', 'Ensalada completa', 'Boniato argentino', 'Mix de boniatos', 'Jalapeños Mix', 'Picante verde', 'Hot Tabasco'];
-  const BANDA = { idx: 2026 * 12 + 11, fin: 2032.88, desde: 2026 * 12 };
-  const FONT = 'Archivo, system-ui, -apple-system, "Segoe UI", sans-serif';
-  const MONTH = 30.4375;
-  const DAY = 864e5;
-  const STORE_KEY = 'usdc-o-pesos:v2';
-  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const EX_NAMES = { dolarapp: 'ARQ', ripioexchange: 'Ripio Exchange', satoshitango: 'SatoshiTango', cryptomkt: 'CryptoMKT', letsbit: 'Letsbit', fiwind: 'Fiwind', lemoncash: 'Lemon', okexp2p: 'OKX P2P', vitawallet: 'Vita Wallet', belo: 'Belo', tiendacrypto: 'TiendaCrypto', vibrant: 'Vibrant', airtm: 'Airtm', bybitp2p: 'Bybit P2P', kucoinp2p: 'KuCoin P2P', bitgetp2p: 'Bitget P2P', bybit: 'Bybit', binance: 'Binance', bitsoalpha: 'Bitso', cocoscrypto: 'Cocos', takenos: 'Takenos', wallbit: 'Wallbit', mexcp2p: 'MEXC P2P', p2pme: 'P2P.me', peanut: 'Peanut', nexo: 'Nexo', ripio: 'Ripio' };
+  caja.onpointerleave = () => { globo.hidden = true; cruz.setAttribute('visibility', 'hidden'); };
+  const d = m.q.dol;
+  $('#precios').innerHTML = [
+    ['Vendés USDC', m.q.bid], ['Comprás USDC', m.q.ask], ['CCL', d.contadoconliqui?.venta], ['MEP', d.bolsa?.venta], ['Blue', d.blue?.venta], ['Mayorista', may],
+  ].filter(([, v]) => fin(v)).map(([k, v]) => `<div><b>${pesos(v)}</b>${k}</div>`).join('');
+}
 
-  // ---------------------------------------------------------------- estado
-  const D = {};
-  const ST = {};
-  let snapshotAt = null;
-  const charts = {};
-  let activeTab = 'esc';
+/* ------------------------------------------------------------ estado y armado */
+function estado() {
+  const k = ['usdc', 'dolares', 'fciMp'].map((x) => ESTADO[x]?.tipo);
+  const vivo = k.every((x) => x === 'vivo');
+  $('#pulso').className = 'pulso ' + (vivo ? 'vivo' : k.some(Boolean) ? 'snap' : 'mal');
+  const hora = ESTADO.usdc ? new Date(ESTADO.usdc.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  $('#refrescar').setAttribute('aria-label', `${vivo ? 'En vivo' : 'Datos guardados'} de las ${hora}. Actualizar`);
+  $('#refrescar').title = `${vivo ? 'En vivo' : 'Datos guardados'}, ${hora}`;
+  $('#fuentes').innerHTML = Object.entries(FUENTES).map(([key, [que, quien, url]]) => {
+    const e = ESTADO[key];
+    const cu = e ? new Date(e.at).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : 'sin datos';
+    return `<li><span>${esc(que)}</span><small><a href="${url}" target="_blank" rel="noopener">${esc(quien)}</a><br>${e?.tipo === 'vivo' ? 'en vivo, ' : ''}${cu}</small></li>`;
+  }).join('');
+}
+function opcionesLugar() {
+  $('#lugar').innerHTML = ['mp', 'arq', 'bru', 'sbs', 'otra'].filter(lugarDisponible).map((k) => `<option value="${k}">${esc(LUGARES[k].nombre)}</option>`).join('');
+  $('#lugar').value = m.lugar;
+}
+const PANTALLAS = {
+  hoy: () => {},
+  donde: () => { if (P.donde === 'fondos') { dibujarFondos(); receta(); } else donde(); },
+  precios, historia, techo: dibujarTecho,
+};
+const actual = () => (ancho.matches && P.vista === 'hoy' ? 'donde' : P.vista);
 
-  // ---------------------------------------------------------------- utilidades
-  const $ = (s) => document.querySelector(s);
-  const nfC = {};
-  const nf = (d) => (nfC[d] ||= new Intl.NumberFormat('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d }));
-  const fin = Number.isFinite;
-  const ars = (v, d = 2) => (fin(v) ? '$' + nf(d).format(v) : '—');
-  const usd = (v) => (fin(v) ? 'US$ ' + nf(2).format(v) : '—');
-  const pct = (v, d = 2) => (fin(v) ? nf(d).format(v * 100) + '%' : '—');
-  const spct = (v, d = 2) => (fin(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + nf(d).format(Math.abs(v * 100)) + '%' : '—');
-  const snum = (v, d = 2) => (fin(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + nf(d).format(Math.abs(v)) : '—');
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const cls = (v, eps = 0) => (v > eps ? 'up' : v < -eps ? 'down' : '');
-  const parseDate = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-  const todayUTC = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
-  const ymOf = (t) => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
-  const dim = (idx) => new Date(Date.UTC(Math.floor(idx / 12), (idx % 12) + 1, 0)).getUTCDate();
-  const monthLabel = (idx) => `${MESES[idx % 12]} ${String(Math.floor(idx / 12)).slice(2)}`;
-  const dLabel = (t, year = true) => { const d = new Date(t); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}${year ? '/' + String(d.getUTCFullYear()).slice(2) : ''}`; };
-  const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
-  const hhmm = (t) => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const ago = (t) => {
-    const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
-    if (m < 1) return 'recién';
-    if (m < 60) return `hace ${m} min`;
-    const h = Math.round(m / 60);
-    return h < 48 ? `hace ${h} h` : `hace ${Math.round(h / 24)} días`;
+function pintar({ entra = false } = {}) {
+  if (!hayDatos()) return;
+  m = calcular();
+  opcionesLugar();
+  correr();
+  futuros();
+  suma();
+  $$('.plazos button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === m.h)));
+  pantalla(entra);
+  estado();
+}
+function pantalla(entra = false) {
+  const v = actual();
+  $('#v-hoy').hidden = !(ancho.matches || v === 'hoy');
+  for (const k of ['donde', 'precios', 'historia', 'techo']) $('#v-' + k).hidden = k !== v;
+  $$('.menu button').forEach((b) => { const s = b.dataset.v === v; b.setAttribute('aria-selected', String(s)); b.tabIndex = s ? 0 : -1; });
+  $$('[data-donde]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.donde === P.donde)));
+  $$('[data-carrito]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.carrito === P.carrito)));
+  $('#d-lugares').hidden = P.donde !== 'lugares';
+  $('#d-fondos').hidden = P.donde !== 'fondos';
+  const el = $('#v-' + v);
+  el.classList.remove('entra');
+  if (entra) { void el.offsetWidth; el.classList.add('entra'); clearTimeout(pantalla.t); pantalla.t = setTimeout(() => el.classList.remove('entra'), 2200); }
+  if (m) PANTALLAS[v]();
+}
+const cambiar = (op) => { guardarParametros(); pintar(op); };
+
+function arrastre() {
+  const mon = $('#moneda'), calle = $('#calleDolar');
+  let desde = null;
+  const poner = (dolar) => {
+    const v = Math.max(escala.lo, Math.min(escala.hi, dolar));
+    P.esc = 'manual';
+    P.man = aMensual(Math.max(-0.95, v), m.h) * 100;
+    m = calcular();
+    correr(true);
+    $$('#futuros button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   };
-  const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  mon.addEventListener('pointerdown', (e) => {
+    if (!m) return;
+    mon.setPointerCapture(e.pointerId);
+    desde = { x: e.clientX, v: m.sel.dolar };
+    $('#tip').style.visibility = 'hidden';
+  });
+  mon.addEventListener('pointermove', (e) => {
+    if (!desde) return;
+    const W = calle.clientWidth;
+    poner(desde.v + ((e.clientX - desde.x) / (W - MARGEN[0] - MARGEN[1])) * (escala.hi - escala.lo));
+  });
+  const soltar = () => { if (!desde) return; desde = null; cambiar(); };
+  mon.addEventListener('pointerup', soltar);
+  mon.addEventListener('pointercancel', soltar);
+  mon.addEventListener('keydown', (e) => {
+    const s = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (!s || !m) return;
+    e.preventDefault();
+    poner(m.sel.dolar + s * (escala.hi - escala.lo) * 0.02);
+    cambiar();
+  });
+}
 
-  async function getJSON(url, timeout = 10000) {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), timeout);
-    try {
-      const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
-    } finally {
-      clearTimeout(t);
-    }
-  }
+function eventos() {
+  $('#lugar').addEventListener('change', (e) => { P.lugar = e.target.value; cambiar(); if (P.lugar === 'otra') abrir('tna'); });
+  $$('.plazos button').forEach((b) => b.addEventListener('click', () => { P.h = +b.dataset.h; semanaSel = null; cambiar(); }));
+  $('#futuros').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { P.esc = b.dataset.e; cambiar(); $(`#futuros [data-e=${b.dataset.e}]`)?.focus({ preventScroll: true }); } });
+  const menu = $$('.menu button');
+  menu.forEach((b, i) => {
+    b.addEventListener('click', () => { P.vista = b.dataset.v; guardarParametros(); pantalla(true); if (!ancho.matches) scrollTo(0, 0); if (P.vista === 'hoy' && m) correr(); });
+    b.addEventListener('keydown', (e) => { const s = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (s) { const t = menu[(i + s + menu.length) % menu.length]; t.focus(); t.click(); } });
+  });
+  $$('[data-donde]').forEach((b) => b.addEventListener('click', () => { P.donde = b.dataset.donde; guardarParametros(); pantalla(true); }));
+  $$('[data-carrito]').forEach((b) => b.addEventListener('click', () => { P.carrito = b.dataset.carrito; guardarParametros(); pantalla(true); }));
+  $('#masFondos').addEventListener('click', () => { verTodos = !verTodos; dibujarFondos(); });
+  $('#ingredientes').addEventListener('input', (e) => {
+    const i = e.target.dataset.i;
+    if (e.target.type === 'range') P.receta[i].w = +e.target.value; else P.receta[i].slug = e.target.value;
+    guardarParametros(); receta(false);
+  });
+  $('#ingredientes').addEventListener('click', (e) => { const b = e.target.closest('[data-quitar]'); if (b) { P.receta.splice(+b.dataset.quitar, 1); guardarParametros(); receta(); } });
+  $('#masIngrediente').addEventListener('click', () => {
+    const libre = fondos().find((f) => !P.receta.some((r) => r.slug === f.slug));
+    if (libre && P.receta.length < 4) { P.receta.push({ slug: libre.slug, w: 25 }); guardarParametros(); receta(); }
+  });
+  $('#burbujas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { semanaSel = +b.dataset.s; historia(); $(`#burbujas [data-s="${semanaSel}"]`).focus({ preventScroll: true }); } });
+  $('#refrescar').addEventListener('click', async () => { $('#refrescar').classList.add('gira'); await cargarVivo(); $('#refrescar').classList.remove('gira'); pintar(); });
 
-  // ---------------------------------------------------------------- datos
-  const NORM = {
-    rem: (rows) => (rows || []).filter((r) => r.muestra === undefined || r.muestra === 'todos')
-      .filter((r) => /^(Precios minoristas \(IPC nivel general|Tipo de cambio nominal)/.test(r.indicador)),
-    inflacion: (rows) => (rows || []).slice(-36),
-    histCripto: (rows) => (rows || []).map((d) => (Array.isArray(d) ? d : [d.fecha, d.compra, d.venta])),
-    histMayorista: (rows) => (rows || []).map((d) => (Array.isArray(d) ? d : [d.fecha, d.compra, d.venta])),
-    histMp: (j) => (Array.isArray(j) ? j : (j?.historico || []).map((d) => [d.fecha, d.valorCuotaparte])),
+  const dlg = $('#ajustes');
+  const campos = $$('#ajustes [data-p]');
+  const abrir = (foco) => {
+    campos.forEach((c) => { if (c.type === 'checkbox') c.checked = !!P[c.dataset.p]; else c.value = P[c.dataset.p] ?? ''; });
+    dlg.showModal();
+    if (foco) $(`#ajustes [data-p=${foco}]`).focus();
   };
-  function setData(key, val, kind, at) {
-    if (val === null || val === undefined) return;
-    const v = NORM[key] ? NORM[key](val) : val;
-    if (Array.isArray(v) && !v.length) return;
-    D[key] = v;
-    ST[key] = { kind, at: at || new Date().toISOString() };
-    memo.clear();
-  }
-  async function loadSnapshot() {
-    try {
-      const s = await getJSON('data/snapshot.json?t=' + Date.now(), 12000);
-      snapshotAt = s.generatedAt;
-      for (const key of Object.keys(SOURCE_INFO)) {
-        if (s[key]) setData(key, s[key], 'snap', s.sources?.[key]?.at || s.sources?.[key]?.reused || s.generatedAt);
-      }
-      // SBS Ahorro Pesos también viene dentro de la lista de fondos SBS
-      const sa = (s.fciSbs || []).find((f) => f.slug === 'sbs-ahorro-pesos-clase-a');
-      if (sa && !ST.fciSbsAhorro?.kind?.match(/live/)) setData('fciSbsAhorro', sa, 'snap', s.sources?.fciSbs?.at);
-    } catch (e) {
-      console.info('Sin snapshot:', e.message);
-    }
-  }
-  async function loadLive(keys) {
-    await Promise.allSettled(keys.map(async (key) => {
-      try {
-        setData(key, await getJSON(URLS[key], key.startsWith('hist') ? 25000 : 10000), 'live');
-      } catch (e) {
-        console.warn('Fuente', key, e.message);
-        if (!ST[key]) ST[key] = { kind: 'err', at: new Date().toISOString() };
-      }
-    }));
-  }
+  $('#abrirAjustes').addEventListener('click', () => abrir());
+  $('#monto').addEventListener('click', () => abrir('usdc'));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => pintar());
+  campos.forEach((c) => c.addEventListener('input', () => {
+    const v = parseFloat(c.value);
+    if (c.type === 'checkbox') P[c.dataset.p] = c.checked;
+    else if (['bid', 'ask'].includes(c.dataset.p)) P[c.dataset.p] = v > 0 ? v : null;
+    else if (fin(v)) P[c.dataset.p] = v;
+    guardarParametros();
+  }));
+  eventos.abrir = abrir;
+  ancho.addEventListener('change', () => pintar());
+  let w = innerWidth;
+  addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; if (m) pintar(); } });
+}
+const abrir = (x) => eventos.abrir(x);
 
-  // ---------------------------------------------------------------- inputs
-  const INPUTS = ['amtUsdc', 'amtBofa', 'horizon', 'pesoSrc', 'pesoTnaManual', 'scenario', 'depManual', 'yArq', 'yBofa', 'achFee', 'achDays', 'bidManual', 'askManual'];
-  let recipe = [{ slug: 'sbs-ahorro-pesos-clase-a', w: 100 }];
-  function restoreInputs() {
-    try {
-      const s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-      for (const id of INPUTS) if (s[id] !== undefined && $('#' + id)) $('#' + id).value = s[id];
-      if (s.tab) activeTab = s.tab;
-      if (Array.isArray(s.recipe)) recipe = s.recipe;
-    } catch { /* sin storage */ }
+(async function inicio() {
+  leerParametros();
+  eventos();
+  arrastre();
+  pantalla();
+  await cargarSnapshot();
+  pintar();
+  await cargarVivo();
+  if (!hayDatos()) {
+    document.body.dataset.gana = 'error';
+    $('#titular').innerHTML = 'No llegan<br>los precios';
+    $('#ventajaDe').textContent = 'Revisá tu conexión y tocá Actualizar, arriba a la derecha.';
+    $('#ventaja').textContent = '';
+    $('#monto').textContent = '';
+    $('#premio').hidden = false;
+    estado();
+    return;
   }
-  function saveInputs() {
-    try {
-      const s = { tab: activeTab, recipe };
-      for (const id of INPUTS) s[id] = $('#' + id).value;
-      localStorage.setItem(STORE_KEY, JSON.stringify(s));
-    } catch { /* sin storage */ }
-  }
-  const num = (id, def = 0) => { const v = parseFloat($('#' + id).value); return fin(v) ? v : def; };
-  const optNum = (id) => { const v = parseFloat($('#' + id).value); return fin(v) && v > 0 ? v : null; };
-
-  // ---------------------------------------------------------------- modelo
-  const memo = new Map();
-  const memoize = (k, fn) => { if (!memo.has(k)) memo.set(k, fn()); return memo.get(k); };
-
-  function quotes() {
-    const dol = {};
-    for (const r of D.dolares || []) dol[r.casa] = r;
-    const a = D.usdc?.dolarapp;
-    let bid = a?.totalBid || a?.bid;
-    let ask = a?.totalAsk || a?.ask;
-    if (!(bid > 0 && ask > 0) && dol.cripto) { bid = dol.cripto.compra; ask = dol.cripto.venta; }
-    const mBid = optNum('bidManual');
-    const mAsk = optNum('askManual');
-    return { bid: mBid || bid, ask: mAsk || ask, liveBid: bid, liveAsk: ask, manual: !!(mBid || mAsk), mayorista: dol.mayorista?.venta, dol };
-  }
-
-  function remRows(kind, tipo = 'mensual') {
-    const re = kind === 'tc' ? /^Tipo de cambio nominal/ : /^Precios minoristas \(IPC nivel general/;
-    return (D.rem || []).filter((r) => re.test(r.indicador) && r.periodoTipo === tipo)
-      .sort((a, b) => String(a.periodoDesde).localeCompare(String(b.periodoDesde)));
-  }
-  function inflMaps() {
-    return memoize('infl', () => {
-      const indec = new Map();
-      for (const r of D.inflacion || []) indec.set(ymOf(parseDate(r.fecha)), r.valor);
-      const rem = new Map();
-      for (const r of remRows('ipc')) if (r.periodoDesde) rem.set(ymOf(parseDate(r.periodoDesde)), r.mediana);
-      const lastIdx = Math.max(...indec.keys());
-      return { indec, rem, lastIdx, lastVal: indec.get(lastIdx) ?? 2 };
-    });
-  }
-  function ipcMonth(idx) {
-    const { indec, rem, lastIdx, lastVal } = inflMaps();
-    if (indec.has(idx)) return indec.get(idx);
-    if (rem.has(idx)) return rem.get(idx);
-    if (idx > lastIdx) {
-      const prev = [...rem.keys()].filter((k) => k <= idx).sort((a, b) => a - b);
-      return prev.length ? rem.get(prev.at(-1)) : lastVal;
-    }
-    return null;
-  }
-  function inflFactorAR(t0, days) {
-    let f = 1;
-    let t = t0;
-    const end = t0 + days * DAY;
-    while (t < end) {
-      const idx = ymOf(t);
-      const seg = Math.min(end, Date.UTC(Math.floor(idx / 12), (idx % 12) + 1, 1)) - t;
-      f *= (1 + (ipcMonth(idx) ?? inflMaps().lastVal) / 100) ** (seg / DAY / dim(idx));
-      t += seg;
-    }
-    return f;
-  }
-  const usInfl = () => (D.usCpi || REF.usCpi).yoy / 100;
-
-  const bandG = (idx) => (ipcMonth(idx - 2) ?? 2) / 100;
-  function ceilEnd(idx) {
-    return memoize('ceil' + idx, () => {
-      let v = BANDA.fin;
-      let cur = BANDA.idx;
-      while (cur < idx) { cur++; v *= 1 + bandG(cur); }
-      while (cur > idx) { v /= 1 + bandG(cur); cur--; }
-      return v;
-    });
-  }
-  function ceilAt(t) {
-    const idx = ymOf(t);
-    if (idx < BANDA.desde) return null;
-    return ceilEnd(idx - 1) * (1 + bandG(idx)) ** (new Date(t).getUTCDate() / dim(idx));
-  }
-
-  // Tasas en pesos. `ars` = monto en pesos, para las cuentas con tope.
-  function brubankMax(sel) {
-    const list = D.brubank || REF.brubank;
-    return list.find((b) => !!b.seleccionada === sel) || REF.brubank[sel ? 1 : 0];
-  }
-  function pesoRate(src, ars = 0) {
-    const daily = (tna) => (d) => (1 + tna / 36500) ** d;
-    const mk = (tna, label, short, extra = {}) => ({ label, short, tna, growth: daily(tna), ...extra });
-    const r = (k) => (D[k]?.rendimientos || REF[k].rendimientos);
-    switch (src) {
-      case 'mp30': {
-        const m = r('fciMp').unMes / 100;
-        return { label: 'Mercado Pago', short: 'Mercado Pago', tna: ((1 + m) ** (1 / 30) - 1) * 36500, growth: (d) => (1 + m) ** (d / 30) };
-      }
-      case 'arq7': return mk(r('fciArq').tnaEstimada, 'ARQ Pesos', 'ARQ Pesos');
-      case 'sbs': return mk(r('fciSbsAhorro').tnaEstimada, 'SBS Ahorro Pesos (Brubank)', 'SBS Ahorro');
-      case 'bru':
-      case 'bruSel': {
-        const b = brubankMax(src === 'bruSel');
-        const tope = b.tope || Infinity;
-        const part = ars > tope ? tope / ars : 1;
-        const g = daily(b.tna);
-        return {
-          label: 'Brubank Cuenta Max', short: 'Cuenta Max', tna: b.tna * part, tope, capped: ars > tope,
-          growth: (d) => part * g(d) + (1 - part),
-        };
-      }
-      case 'manual': return mk(num('pesoTnaManual', 20), 'tu tasa en pesos', 'tu tasa');
-      default: return mk(r('fciMp').tnaEstimada, 'Mercado Pago', 'Mercado Pago');
-    }
-  }
-
-  function realizedMonthly(days) {
-    const h = D.histCripto;
-    if (!h || h.length < 10) return null;
-    const last = h.at(-1);
-    const tLast = parseDate(last[0]);
-    let base = null;
-    for (let i = h.length - 1; i >= 0; i--) if (parseDate(h[i][0]) <= tLast - days * DAY) { base = h[i]; break; }
-    if (!base) return null;
-    return (last[2] / base[2]) ** (MONTH / ((tLast - parseDate(base[0])) / DAY)) - 1;
-  }
-  function remMonthly() {
-    const rows = remRows('tc').filter((r) => r.periodoDesde && r.mediana > 0);
-    if (rows.length < 2) return null;
-    const months = ymOf(parseDate(rows.at(-1).periodoDesde)) - ymOf(parseDate(rows[0].periodoDesde));
-    return months > 0 ? (rows.at(-1).mediana / rows[0].mediana) ** (1 / months) - 1 : null;
-  }
-
-  const SCN_NAMES = { rem: ['REM', 'Lo que espera el mercado'], m1: ['1 mes', 'Ritmo del último mes'], m3: ['3 meses', 'Ritmo de 3 meses'], m12: ['12 meses', 'Ritmo de 12 meses'], techo: ['techo', 'Toca el techo de la banda'], cero: ['quieto', 'Dólar quieto'], manual: ['tuyo', 'Tu estimación'] };
-  function scenarios(q, t0) {
-    const list = [];
-    const byRate = (id, m) => { if (fin(m)) list.push({ id, m, path: (d) => q.ask * (1 + m) ** (d / MONTH) }); };
-    byRate('rem', remMonthly());
-    byRate('m1', realizedMonthly(30));
-    byRate('m3', realizedMonthly(90));
-    byRate('m12', realizedMonthly(365));
-    if (q.mayorista > 0 && ceilAt(t0)) list.push({ id: 'techo', path: (d) => ceilAt(t0 + d * DAY) * (q.ask / q.mayorista) });
-    byRate('cero', 0);
-    byRate('manual', num('depManual', 2) / 100);
-    return list.map((s) => ({ ...s, short: SCN_NAMES[s.id][0], name: SCN_NAMES[s.id][1] }));
-  }
-
-  function compute() {
-    const t0 = todayUTC();
-    const q = quotes();
-    const h = Math.max(1, Math.round(num('horizon', 30)));
-    const Q = num('amtUsdc', 0);
-    const Qc = Q > 0 ? Q : 1000;
-    const yArq = num('yArq', 0) / 100;
-    const yB = num('yBofa', 0) / 100;
-    const peso = pesoRate($('#pesoSrc').value, Qc * q.bid);
-    const Gp = peso.growth(h);
-    const Gu = (1 + yArq) ** (h / 365);
-    const Astar = (q.bid * Gp) / Gu;
-    const be = Astar / q.ask - 1;
-    const beM = (1 + be) ** (MONTH / h) - 1;
-    const scn = scenarios(q, t0).map((s) => {
-      const Ah = s.path(h);
-      const dep = Ah / q.ask - 1;
-      const Up = (Qc * q.bid * Gp) / Ah;
-      const Uu = Qc * Gu;
-      return { ...s, Ah, dep, depM: (1 + dep) ** (MONTH / h) - 1, Up, Uu, diff: Up / Uu - 1 };
-    });
-    const selId = $('#scenario').value;
-    const sel = scn.find((s) => s.id === selId) || scn.find((s) => s.id === 'm3') || scn[0];
-    return { t0, q, h, Q, Qc, yArq, yB, peso, Gp, Gu, Astar, be, beM, scn, sel };
-  }
-
-  // Suba mensual del dólar con la que una opción en pesos empata con quedarse en USDC.
-  function cutoff(m, src) {
-    const p = pesoRate(src, m.Qc * m.q.bid);
-    const be = (m.q.bid * p.growth(m.h)) / m.Gu / m.q.ask - 1;
-    return { p, beM: (1 + be) ** (MONTH / m.h) - 1 };
-  }
-
-  // ---------------------------------------------------------------- veredicto
-  function renderVerdict(m) {
-    const { sel, h, Qc, peso, q } = m;
-    if (!sel || !(q.bid > 0)) { $('#verdict').textContent = 'Faltan datos'; return; }
-    const d = sel.Up - sel.Uu;
-    const amount = `${nf(Qc % 1 ? 2 : 0).format(Qc)} USDC`;
-    if (Math.abs(sel.diff) < 0.001) {
-      $('#verdict').textContent = 'Da casi lo mismo';
-      $('#verdictSub').textContent = `La diferencia es de ${nf(2).format(Math.abs(d))} USDC sobre ${amount} a ${h} días.`;
-    } else if (d > 0) {
-      $('#verdict').textContent = 'Pasá a pesos';
-      $('#verdictSub').textContent = `En ${peso.label} terminás con ${nf(2).format(d)} USDC más (sobre ${amount}, a ${h} días).`;
-    } else {
-      $('#verdict').textContent = 'Quedate en USDC';
-      $('#verdictSub').textContent = `Te deja ${nf(2).format(-d)} USDC más que ${peso.label} (sobre ${amount}, a ${h} días).`;
-    }
-    const v = pct(sel.depM, 1);
-    const phrase = {
-      rem: `El REM espera ${v}.`, m1: `En el último mes subió ${v}.`, m3: `Los últimos 3 meses promediaron ${v}.`,
-      m12: `El último año promedió ${v}.`, techo: `Llegar al techo de la banda en ${h} días equivale a ${v} por mes.`,
-      cero: 'Con el dólar quieto, la tasa en pesos gana sola.', manual: `Tu estimación: ${v}.`,
-    }[sel.id];
-    let capNote = '';
-    if (peso.capped) capNote = ` Cuenta Max remunera hasta ${ars(peso.tope, 0)}: con ${ars(Qc * q.bid, 0)} el resto no rinde y la tasa efectiva baja a ${pct(peso.tna / 100, 1)}.`;
-    $('#rule').innerHTML = `Los pesos ganan si el dólar sube menos de <b>${pct(m.beM)} por mes</b>. ${esc(phrase)}${esc(capNote)}`;
-    renderMeter(m);
-  }
-
-  function renderMeter(m) {
-    const box = $('#meter');
-    const W = Math.max(300, Math.round(box.clientWidth || 340));
-    const H = 108;
-    const pad = 12;
-    const pts = m.scn.filter((s) => s.id !== 'manual' || m.sel.id === 'manual');
-    const vals = pts.map((p) => p.depM);
-    const lo = Math.min(0, ...vals) * 1.1;
-    let hi = Math.max(0.025, m.beM * 2.1, ...vals.filter((v) => v < 0.1)) * 1.08;
-    hi = Math.min(hi, 0.12);
-    const x = (v) => pad + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (W - 2 * pad);
-    const xb = x(m.beM);
-    const pesosC = cssVar('--pesos'), usdcC = cssVar('--usdc');
-    const ink = cssVar('--ink'), ink2 = cssVar('--ink-2'), surf = cssVar('--surface');
-    const cy = 52;
-    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">`;
-    svg += `<rect x="${pad}" y="${cy - 8}" width="${Math.max(0, xb - pad)}" height="16" rx="8" fill="${cssVar('--pesos-wash')}"/>`;
-    svg += `<rect x="${xb}" y="${cy - 8}" width="${Math.max(0, W - pad - xb)}" height="16" rx="8" fill="${cssVar('--usdc-wash')}"/>`;
-    svg += `<line x1="${xb}" x2="${xb}" y1="${cy - 13}" y2="${cy + 13}" stroke="${ink}" stroke-width="2" stroke-linecap="round"/>`;
-    // etiquetas de escenarios en dos filas, sin pisarse
-    const ends = [-1e9, -1e9];
-    const sorted = pts.map((p) => ({ p, x: x(p.depM), out: p.depM > hi })).sort((a, b) => a.x - b.x);
-    for (const it of sorted) {
-      const label = `${it.p.short} ${nf(1).format(it.p.depM * 100)}%`;
-      const w = label.length * 6.3 + 4;
-      const lx = Math.max(w / 2, Math.min(W - w / 2, it.x));
-      let row = lx - w / 2 >= ends[1] + 5 ? 1 : lx - w / 2 >= ends[0] + 5 ? 0 : 1;
-      ends[row] = lx + w / 2;
-      it.lx = lx; it.ly = row === 1 ? 33 : 16; it.label = label;
-    }
-    for (const it of sorted) {
-      const selected = it.p.id === m.sel.id;
-      const c = it.p.diff > 0 ? pesosC : usdcC;
-      const r = selected ? 7 : 5;
-      svg += `<text x="${it.lx}" y="${it.ly}" text-anchor="middle" font-size="11.5" font-weight="${selected ? 700 : 450}" fill="${selected ? ink : ink2}">${esc(it.label)}${it.out ? ' ›' : ''}</text>`;
-      svg += `<circle cx="${it.x}" cy="${cy}" r="${r}" fill="${c}" stroke="${surf}" stroke-width="2"/>`;
-      svg += `<circle class="hit" data-id="${it.p.id}" cx="${it.x}" cy="${cy}" r="14" fill="transparent"><title>${esc(it.p.name)}</title></circle>`;
-    }
-    const bl = `corte ${nf(2).format(m.beM * 100)}%/mes`;
-    const bw = bl.length * 6.6;
-    svg += `<text x="${Math.max(bw / 2, Math.min(W - bw / 2, xb))}" y="${cy + 30}" text-anchor="middle" font-size="12" font-weight="700" fill="${ink}">${bl}</text>`;
-    svg += `<text x="${pad}" y="${cy + 50}" font-size="11.5" fill="${ink2}">← ganan los pesos</text>`;
-    svg += `<text x="${W - pad}" y="${cy + 50}" text-anchor="end" font-size="11.5" fill="${ink2}">gana el USDC →</text>`;
-    svg += '</svg>';
-    box.innerHTML = svg;
-    box.setAttribute('aria-label', `Punto de corte ${pct(m.beM)} por mes. ` + pts.map((p) => `${p.name}: ${pct(p.depM, 1)}`).join('; '));
-    box.querySelectorAll('.hit').forEach((c) => c.addEventListener('click', () => { $('#scenario').value = c.dataset.id; saveInputs(); render(); }));
-  }
-
-  // ---------------------------------------------------------------- pestañas
-  function renderScenarios(m) {
-    $('#scnTable thead').innerHTML = `<tr><th>Escenario</th><th class="r">USDC en ${m.h} d</th><th class="r">Pesos vs USDC</th></tr>`;
-    $('#scnTable tbody').innerHTML = m.scn.map((s) => `
-      <tr class="${s.id === m.sel.id ? 'sel' : ''}">
-        <td>${esc(s.name)}<span class="sub">${pct(s.depM)} por mes</span></td>
-        <td class="r">${ars(s.Ah, 0)}<span class="sub">${spct(s.dep, 1)}</span></td>
-        <td class="r"><span class="${cls(s.diff, 0.001)}">${spct(s.diff)}</span><span class="sub">${nf(2).format(s.Up)} vs ${nf(2).format(s.Uu)}</span></td>
-      </tr>`).join('');
-    $('#scnNote').textContent = `Vendés a ${ars(m.q.bid)}, dejás los pesos en ${m.peso.label} (${pct(m.peso.tna / 100, 1)} TNA) y recomprás al precio del escenario. USDC en ARQ: ${pct(m.yArq)} anual.`;
-  }
-
-  // Fondos de Brubank (SBS) y recetas
-  function fundList() {
-    const list = (D.fciSbs || []).slice();
-    if (!list.length && D.fciSbsAhorro) list.push({ slug: 'sbs-ahorro-pesos-clase-a', ...D.fciSbsAhorro, tipoRenta: 'Mercado de Dinero', moneda: 'Peso Argentino', plazoLiquidacionDias: 0 });
-    return list;
-  }
-  // Los fondos SBS de la oferta minorista de Brubank primero; el resto, plegado.
-  const SBS_MAIN = ['sbs-ahorro-pesos-clase-a', 'sbs-pesos-plus-clase-a', 'sbs-gestion-renta-fija-clase-a', 'sbs-renta-pesos-clase-a', 'sbs-balanceado-clase-a', 'sbs-acciones-argentina-clase-a', 'sbs-liquidez-usd-clase-a', 'sbs-renta-dolar-argentina-clase-a'];
-  const shortFund = (n) => n.replace(/ - Clase [A-Z]$/i, '').replace(/^SBS /, '');
-  const isUsd = (f) => /d[oó]lar/i.test(f.moneda || '');
-  function usd12(f, dev12) {
-    const r = f.rendimientos?.doceMeses;
-    if (!fin(r)) return null;
-    return isUsd(f) ? r / 100 : fin(dev12) ? (1 + r / 100) / (1 + dev12) - 1 : null;
-  }
-  function renderBrubank(m) {
-    const dev12 = fin(realizedMonthly(365)) ? (1 + realizedMonthly(365)) ** (365 / MONTH) - 1 : null;
-    const arsAmt = m.Qc * m.q.bid;
-    const rows = [];
-    for (const [src, name] of [['bru', 'Cuenta Max'], ['bruSel', 'Cuenta Max (cartera seleccionada)'], ['sbs', 'FCI SBS Ahorro Pesos']]) {
-      const { p, beM } = cutoff(m, src);
-      const sub = src === 'sbs' ? 'fondo money market, rescate inmediato' : `hasta ${ars(p.tope, 0)}${p.capped ? `; con tu monto rinde ${pct(p.tna / 100, 1)} efectivo` : ''}`;
-      rows.push(`<div><dt>${name}<small>${sub}</small></dt><dd>${pct((src === 'sbs' ? p.tna : brubankMax(src === 'bruSel').tna) / 100, 1)} TNA<small>corte ${pct(beM)}/mes</small></dd></div>`);
-    }
-    $('#bruAccounts').innerHTML = rows.join('');
-    const vig = brubankMax(false).vigencia;
-    $('#bruNote').textContent = `"Corte": suba mensual del dólar hasta la que conviene pasar ${nf(0).format(m.Qc)} USDC (${ars(arsAmt, 0)}) a esa opción por ${m.h} días. Con el escenario elegido el dólar sube ${pct(m.sel?.depM)} por mes.${vig ? ` Tasas de Cuenta Max vigentes desde ${vig}.` : ''}`;
-
-    const funds = fundList();
-    const vals = funds.map((f) => usd12(f, dev12)).filter(fin);
-    const span = Math.max(0.1, ...vals.map(Math.abs));
-    const fundRow = (f) => {
-      const r = f.rendimientos || {};
-      const u = usd12(f, dev12);
-      const wPct = fin(u) ? (Math.abs(u) / span) * 50 : 0;
-      const bar = fin(u) ? `<i style="${u >= 0 ? 'left:50%' : 'right:50%'};width:${wPct}%;background:var(${u >= 0 ? '--pesos' : '--usdc'})"></i>` : '';
-      return `<div class="mrow"><div class="n">${esc(shortFund(f.nombre))}<small>${esc(f.tipoRenta || '')}${isUsd(f) ? ' en USD' : ''} · rescate ${f.plazoLiquidacionDias ? `${f.plazoLiquidacionDias * 24} h` : 'inmediato'} · 30 d ${spct(r.unMes / 100, 1)}</small></div>
-        <div class="bar" aria-hidden="true">${bar}</div><div class="v ${cls(u, 0.0005)}">${spct(u, 1)}</div></div>`;
-    };
-    const main = SBS_MAIN.map((s) => funds.find((f) => f.slug === s)).filter(Boolean);
-    const rest = funds.filter((f) => !SBS_MAIN.includes(f.slug));
-    $('#sbsList').innerHTML = (main.length ? main : funds).map(fundRow).join('') || '<p class="fine">Cargando fondos…</p>';
-    $('#sbsMore').hidden = !rest.length || !main.length;
-    $('#sbsMoreN').textContent = rest.length;
-    $('#sbsRest').innerHTML = rest.map(fundRow).join('');
-    $('#sbsHead').innerHTML = '<span>Fondo</span><span>12 meses, en USD</span>';
-
-    // Recetas: mezcla de fondos con los % que muestra la app
-    const opts = funds.map((f) => `<option value="${esc(f.slug)}">${esc(shortFund(f.nombre))}</option>`).join('');
-    const box = $('#recipeRows');
-    if (box.dataset.n !== String(funds.length) || box.dataset.rows !== String(recipe.length)) {
-      box.innerHTML = recipe.map((r, i) => `<select data-i="${i}" class="rf">${opts}</select><input data-i="${i}" class="rw" type="number" inputmode="decimal" min="0" max="100" step="any" value="${r.w}" aria-label="Porcentaje">`).join('');
-      box.querySelectorAll('.rf').forEach((s) => { s.value = recipe[s.dataset.i].slug; });
-      box.dataset.n = String(funds.length);
-      box.dataset.rows = String(recipe.length);
-    }
-    const bySlug = Object.fromEntries(funds.map((f) => [f.slug, f]));
-    let tw = 0, r30 = 0, r12 = 0, ru = 0, ok = true;
-    for (const it of recipe) {
-      const f = bySlug[it.slug];
-      if (!f || !(it.w > 0)) continue;
-      tw += it.w;
-      const rr = f.rendimientos || {};
-      const u = usd12(f, dev12);
-      if (!fin(rr.unMes) || !fin(rr.doceMeses) || !fin(u)) ok = false;
-      r30 += it.w * (isUsd(f) ? (1 + rr.unMes / 100) * (1 + (realizedMonthly(30) ?? 0)) - 1 : rr.unMes / 100);
-      r12 += it.w * (isUsd(f) ? (1 + rr.doceMeses / 100) * (1 + (dev12 ?? 0)) - 1 : rr.doceMeses / 100);
-      ru += it.w * u;
-    }
-    $('#recipeOut').innerHTML = tw > 0 && ok
-      ? `Tu receta (${nf(0).format(tw)}%): <b>${spct(r30 / tw, 1)}</b> en 30 días y <b>${spct(r12 / tw, 1)}</b> en 12 meses en pesos; medido en dólares, <b class="${cls(ru / tw)}">${spct(ru / tw, 1)}</b> en 12 meses (USDC en ARQ: ${spct(m.yArq, 1)}).`
-      : 'Elegí fondos y porcentajes.';
-  }
-
-  function renderInflation(m) {
-    const { h, t0, sel, q, yArq, yB } = m;
-    const PiAR = inflFactorAR(t0, h);
-    const PiUS = (1 + usInfl()) ** (h / 365);
-    const inf = (D.inflacion || []).slice(-12);
-    const i12 = inf.length === 12 ? inf.reduce((f, r) => f * (1 + r.valor / 100), 1) - 1 : null;
-    const us = D.usCpi || REF.usCpi;
-    const usIdx = us.periodo ? +us.periodo.slice(0, 4) * 12 + (+us.periodo.slice(5, 7) - 1) : null;
-    const last = inf.at(-1);
-    $('#inflStats').innerHTML = [
-      ['Último mes', last ? pct(last.valor / 100, 1) : '—', last ? 'INDEC ' + monthLabel(ymOf(parseDate(last.fecha))) : ''],
-      [`Próximos ${h} d`, pct(PiAR - 1, 1), 'REM'],
-      ['12 meses', pct(i12, 1), 'Argentina'],
-      ['EE.UU.', pct(usInfl(), 1), usIdx ? 'anual a ' + monthLabel(usIdx) : ''],
-    ].map(([a, b, c]) => `<div><dt>${a}</dt><dd>${b}<small>${esc(c)}</small></dd></div>`).join('');
-
-    const opts = [];
-    if (sel) {
-      const r = sel.Ah / q.ask;
-      const Gu = (1 + yArq) ** (h / 365);
-      opts.push(['USDC en ARQ', Gu, Gu * r]);
-      for (const src of ['mp7', 'arq7', 'bru', 'sbs']) {
-        const p = pesoRate(src, m.Qc * q.bid);
-        const G = p.growth(h);
-        opts.push([p.label, (q.bid * G) / sel.Ah, G]);
-      }
-      const Gb = (1 + yB) ** (h / 365);
-      opts.push(['USD en Bank of America', Gb, Gb * r]);
-    }
-    $('#realTable tbody').innerHTML = opts.map(([name, Mu, Ma]) => {
-      const ra = Ma / PiAR - 1;
-      const ru = Mu / PiUS - 1;
-      return `<tr><td>${esc(name)}</td><td class="r ${cls(Mu - 1, 1e-4)}">${spct(Mu - 1)}</td><td class="r ${cls(ra, 1e-4)}">${spct(ra)}</td><td class="r ${cls(ru, 1e-4)}">${spct(ru)}</td></tr>`;
-    }).join('');
-    $('#realTable thead').innerHTML = `<tr><th>En ${h} días</th><th class="r">En USD</th><th class="r">Real AR</th><th class="r">Real EE.UU.</th></tr>`;
-
-    const c12 = realizedMonthly(365);
-    const dev12 = fin(c12) ? (1 + c12) ** (365 / MONTH) - 1 : null;
-    const mp12 = (D.fciMp?.rendimientos || REF.fciMp.rendimientos).doceMeses / 100;
-    if (fin(i12) && fin(dev12)) {
-      const mpReal = (1 + mp12) / (1 + i12) - 1;
-      const usdReal = ((1 + dev12) * (1 + yArq)) / (1 + i12) - 1;
-      $('#pastLine').innerHTML = `En 12 meses Mercado Pago rindió <b>${spct(mp12, 1)}</b>, el dólar subió <b>${spct(dev12, 1)}</b> y la inflación fue <b>${pct(i12, 1)}</b>. Gastando en pesos, MP perdió ${pct(-mpReal, 1)} de poder de compra y el USDC ${pct(-usdReal, 1)}.`;
-    }
-  }
-
-  function histWindows(H, yArq) {
-    const cr = D.histCripto, mp = D.histMp;
-    if (!cr?.length || !mp?.length) return null;
-    const crT = cr.map((r) => [parseDate(r[0]), r[1], r[2]]);
-    const mpT = mp.map((r) => [parseDate(r[0]), r[1]]).sort((a, b) => a[0] - b[0]);
-    const at = (arr, t) => {
-      let lo = 0, hi = arr.length - 1, ans = -1;
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid][0] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
-      return ans >= 0 ? arr[ans] : null;
-    };
-    const tEnd = Math.min(crT.at(-1)[0], mpT.at(-1)[0]);
-    const gU = (1 + yArq) ** (H / 365);
-    const out = [];
-    for (let s = tEnd - (H + 365) * DAY; s <= tEnd - H * DAY; s += DAY) {
-      const e = s + H * DAY;
-      const v0 = at(mpT, s), v1 = at(mpT, e), c0 = at(crT, s), c1 = at(crT, e);
-      if (!v0 || !v1 || !c0 || !c1 || s - c0[0] > 5 * DAY) continue;
-      out.push({ s, e, r: ((v1[1] / v0[1]) * (c0[1] / c1[2])) / gU - 1 });
-    }
-    return out;
-  }
-  function chartOpts(yFmt) {
-    const ink2 = cssVar('--ink-2');
-    return {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: cssVar('--surface'), titleColor: cssVar('--ink'), bodyColor: cssVar('--ink'),
-          borderColor: cssVar('--axis'), borderWidth: 1, padding: 9, boxPadding: 4,
-          titleFont: { family: FONT }, bodyFont: { family: FONT },
-        },
-      },
-      scales: {
-        x: { grid: { display: false }, border: { color: cssVar('--axis') }, ticks: { color: ink2, maxRotation: 0, autoSkip: true, maxTicksLimit: 5, font: { size: 11, family: FONT } } },
-        y: { grid: { color: cssVar('--line') }, border: { display: false }, ticks: { color: ink2, font: { size: 11, family: FONT }, callback: yFmt, maxTicksLimit: 6 } },
-      },
-    };
-  }
-  function renderHist(m) {
-    const H = Math.min(180, Math.max(7, m.h));
-    const w = histWindows(H, m.yArq);
-    $('#histLead').textContent = `Ventanas de ${H} días que empezaron en el último año: pasabas a pesos en Mercado Pago y volvías a USDC al final.`;
-    if (!w?.length) { $('#histSummary').textContent = 'Cargando histórico…'; return; }
-    const pos = w.filter((x) => x.r > 0).length;
-    const last = w.at(-1);
-    const worst = w.reduce((a, b) => (b.r < a.r ? b : a));
-    $('#histSummary').innerHTML = `Los pesos ganaron en <b>${pos} de ${w.length}</b> ventanas (${pct(pos / w.length, 0)}). La última (${dLabel(last.s, false)} → ${dLabel(last.e, false)}) dio <b class="${cls(last.r)}">${spct(last.r)}</b>; la peor, ${spct(worst.r)}.`;
-    $('#histLegend').innerHTML = '<span class="k"><span class="sw" style="background:var(--pesos)"></span>Ganaron los pesos</span><span class="k"><span class="sw" style="background:var(--usdc)"></span>Ganó el USDC</span>';
-    $('#histTable tbody').innerHTML = w.slice().reverse().filter((_, i) => i % 7 === 0).map((x) =>
-      `<tr><td>${dLabel(x.s)}</td><td>${dLabel(x.e)}</td><td class="r ${cls(x.r)}">${spct(x.r)}</td></tr>`).join('');
-    if (!window.Chart || activeTab !== 'hist') return;
-    const pc = cssVar('--pesos'), uc = cssVar('--usdc');
-    const o = chartOpts((v) => nf(0).format(v) + '%');
-    o.plugins.tooltip.callbacks = { title: (it) => { const x = w[it[0].dataIndex]; return `${dLabel(x.s)} → ${dLabel(x.e)}`; }, label: (it) => ` Pesos vs USDC: ${spct(it.raw / 100)}` };
-    charts.hist?.destroy();
-    charts.hist = new Chart($('#histChart'), {
-      type: 'bar',
-      data: { labels: w.map((x) => dLabel(x.s)), datasets: [{ data: w.map((x) => x.r * 100), backgroundColor: w.map((x) => (x.r >= 0 ? pc : uc)), borderRadius: 2, borderSkipped: 'start', barPercentage: 1, categoryPercentage: 0.85 }] },
-      options: o,
-    });
-  }
-
-  function renderMarket(m) {
-    const { q } = m;
-    const d = q.dol;
-    const ceil = ceilAt(m.t0);
-    const row = (a, b, c = '') => `<div><dt>${a}</dt><dd>${b}${c ? `<small>${c}</small>` : ''}</dd></div>`;
-    const mpR = (D.fciMp?.rendimientos || REF.fciMp.rendimientos);
-    $('#mktList').innerHTML = [
-      row('USDC en ARQ', `${ars(q.liveBid)} / ${ars(q.liveAsk)}`, `vendés / comprás · costo ida y vuelta ${pct(1 - q.liveBid / q.liveAsk)}`),
-      d.bolsa && row('MEP', ars(d.bolsa.venta)),
-      d.contadoconliqui && row('CCL', ars(d.contadoconliqui.venta)),
-      d.mayorista && row('Mayorista', ars(d.mayorista.venta), ceil ? `techo de la banda ${ars(ceil, 0)} (${pct(ceil / d.mayorista.venta - 1, 1)} arriba)` : ''),
-      d.oficial && row('Oficial', ars(d.oficial.venta)),
-      row('Mercado Pago', `${pct(mpR.tnaEstimada / 100, 1)} TNA`, `${pct(mpR.unMes / 100)} en 30 días`),
-    ].filter(Boolean).join('');
-    const ex = Object.entries(D.usdc || {}).filter(([, v]) => v && typeof v === 'object' && (v.totalBid > 0 || v.bid > 0))
-      .map(([k, v]) => ({ k, name: EX_NAMES[k] || k, bid: v.totalBid || v.bid, ask: v.totalAsk || v.ask })).sort((a, b) => b.bid - a.bid);
-    $('#exTable tbody').innerHTML = ex.map((e) => `<tr class="${e.k === 'dolarapp' ? 'sel' : ''}"><td>${esc(e.name)}</td><td class="r">${ars(e.bid)}</td><td class="r">${e.ask > 0 ? ars(e.ask) : '—'}</td></tr>`).join('');
-
-    const ceilH = ceilAt(m.t0 + m.h * DAY);
-    $('#bandSummary').textContent = ceil ? `El techo sigue a la inflación con dos meses de rezago: en ${m.h} días estaría en ~${ars(ceilH, 0)}. Si el USDC queda debajo de la línea de equilibrio, ganan los pesos.` : '';
-    const c1 = cssVar('--s1'), c2 = cssVar('--s2'), c3 = cssVar('--s3'), ref = cssVar('--ref');
-    $('#bandLegend').innerHTML = [['ln', c1, 'USDC'], ['ln', c2, 'Mayorista'], ['ln dash', ref, 'Techo de la banda'], ['ln', c3, 'Equilibrio']]
-      .map(([k, c, t]) => `<span class="k"><span class="${k}" style="background:${c}"></span>${t}</span>`).join('');
-    if (!window.Chart || activeTab !== 'mkt') return;
-    const crMap = new Map((D.histCripto || []).map((r) => [r[0], r[2]]));
-    const mayMap = new Map((D.histMayorista || []).map((r) => [r[0], r[2]]));
-    const labels = [], sCr = [], sMay = [], sCeil = [], sCeilF = [], sBe = [];
-    const tEnd = m.t0 + Math.max(m.h, 30) * DAY;
-    for (let t = Math.max(Date.UTC(2026, 0, 1), m.t0 - 300 * DAY); t <= tEnd; t += DAY) {
-      const k = isoDay(t);
-      const today = t === m.t0;
-      labels.push(dLabel(t));
-      sCr.push(t <= m.t0 ? (today && q.liveAsk ? q.liveAsk : crMap.get(k) ?? null) : null);
-      sMay.push(t <= m.t0 ? (today && q.mayorista ? q.mayorista : mayMap.get(k) ?? null) : null);
-      const c = ceilAt(t);
-      sCeil.push(t <= m.t0 ? c : null);
-      sCeilF.push(t >= m.t0 ? c : null);
-      const dd = (t - m.t0) / DAY;
-      sBe.push(dd >= 0 && dd <= m.h ? (q.bid * m.peso.growth(dd)) / (1 + m.yArq) ** (dd / 365) : null);
-    }
-    const line = (label, data, color, extra = {}) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0, spanGaps: true, ...extra });
-    const o = chartOpts((v) => '$' + nf(0).format(v));
-    o.plugins.tooltip.filter = (it) => it.raw !== null;
-    o.plugins.tooltip.callbacks = { label: (it) => ` ${it.dataset.label}: ${ars(it.raw, 0)}` };
-    charts.band?.destroy();
-    charts.band = new Chart($('#bandChart'), {
-      type: 'line',
-      data: { labels, datasets: [line('USDC', sCr, c1), line('Mayorista', sMay, c2), line('Techo', sCeil, ref, { borderDash: [5, 4] }), line('Techo proyectado', sCeilF, ref, { borderDash: [2, 4] }), line('Equilibrio', sBe, c3)] },
-      options: o,
-    });
-  }
-
-  function renderBofa(m) {
-    const B = num('amtBofa', 0);
-    const Bc = B > 0 ? B : 1000;
-    const fee = num('achFee', 0);
-    const tr = Math.max(0, Math.round(num('achDays', 0)));
-    const { h, yArq, yB, q, sel } = m;
-    const net = Math.max(Bc - fee, 0);
-    const hh = Math.max(h - tr, 0);
-    const peso = pesoRate($('#pesoSrc').value, net * q.bid);
-    const stay = Bc * (1 + yB) ** (h / 365);
-    const toArq = net * (1 + yArq) ** (hh / 365);
-    const toPesos = sel ? (net * q.bid * peso.growth(hh)) / sel.Ah : NaN;
-    const rows = [['Dejarlos en BofA', `${pct(yB)} anual`, stay], ['A ARQ, en USDC', `ACH ${usd(fee)} · ${tr} días`, toArq], [`A ARQ y a ${peso.short}`, `escenario: ${sel?.name || '—'}`, toPesos]];
-    $('#bofaTable tbody').innerHTML = rows.map(([a, d, v], i) => `<tr><td>${esc(a)}<span class="sub">${esc(d)}</span></td><td class="r">${usd(v)}</td><td class="r">${i ? `<span class="${cls(v - stay, 0.005)}">${snum(v - stay)}</span>` : '—'}</td></tr>`).join('');
-    const gain = (Bc * (yArq - yB)) / 365;
-    $('#bofaNote').textContent = gain > 0
-      ? `Sobre ${usd(Bc)} a ${h} días. Mover a ARQ se paga en ~${nf(0).format(Math.ceil(fee / gain) + tr)} días; antes de eso, el costo del ACH pesa más que la diferencia de tasa.`
-      : `Sobre ${usd(Bc)} a ${h} días. Con estas tasas, mover a ARQ para quedarte en dólares no recupera el costo del ACH.`;
-  }
-
-  function renderStatus() {
-    const core = ['usdc', 'dolares', 'fciMp'];
-    const kinds = core.map((c) => ST[c]?.kind);
-    if (kinds.every((k) => k === 'live')) {
-      $('#liveDot').className = 'dot dot-live';
-      $('#liveText').textContent = `En vivo ${hhmm(Math.max(...core.map((c) => new Date(ST[c].at).getTime())))}`;
-    } else if (kinds.some((k) => k === 'live' || k === 'snap')) {
-      $('#liveDot').className = 'dot dot-snap';
-      $('#liveText').textContent = snapshotAt ? `Respaldo ${ago(snapshotAt)}` : 'Datos parciales';
-    } else {
-      $('#liveDot').className = 'dot dot-err';
-      $('#liveText').textContent = 'Sin conexión';
-    }
-    $('#sources').innerHTML = Object.entries(SOURCE_INFO).map(([key, [what, who, url]]) => {
-      const st = ST[key];
-      const k = st?.kind || 'ref';
-      const txt = k === 'live' ? `en vivo ${hhmm(st.at)}` : k === 'snap' ? `${BY_SNAPSHOT.has(key) ? 'cada 2 h' : 'respaldo'}, ${ago(st.at)}` : k === 'err' ? 'no disponible' : 'valor de referencia';
-      return `<li><span class="dot ${k === 'live' ? 'dot-live' : k === 'snap' ? 'dot-snap' : k === 'err' ? 'dot-err' : 'dot-wait'}"></span><span>${esc(what)}: <a href="${url}" target="_blank" rel="noopener">${esc(who)}</a>, ${txt}</span></li>`;
-    }).join('');
-  }
-
-  // ---------------------------------------------------------------- ciclo
-  let last = null;
-  function render() {
-    const h = Math.round(num('horizon', 30));
-    document.querySelectorAll('.chips button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
-    $('#pesoManualWrap').hidden = $('#pesoSrc').value !== 'manual';
-    $('#depManualWrap').hidden = $('#scenario').value !== 'manual';
-    const m = compute();
-    last = m;
-    for (const fn of [renderVerdict, renderScenarios, renderBrubank, renderInflation, renderBofa, renderStatus]) {
-      try { fn(m); } catch (e) { console.error(fn.name, e); }
-    }
-    clearTimeout(render.t);
-    render.t = setTimeout(() => {
-      try { renderHist(m); } catch (e) { console.error(e); }
-      try { renderMarket(m); } catch (e) { console.error(e); }
-    }, 80);
-  }
-
-  function setTab(id) {
-    activeTab = id;
-    document.querySelectorAll('.tabs button').forEach((b) => {
-      const on = b.dataset.tab === id;
-      b.setAttribute('aria-selected', String(on));
-      b.tabIndex = on ? 0 : -1;
-      $('#p-' + b.dataset.tab).hidden = !on;
-    });
-    saveInputs();
-    if (last) { renderHist(last); renderMarket(last); }
-  }
-
-  async function init() {
-    restoreInputs();
-    for (const [k, v] of Object.entries(REF)) setData(k, v, 'ref', '2026-12-03T15:00:00Z');
-    document.querySelectorAll('.verdict input, .verdict select').forEach((el) => el.addEventListener('input', () => { saveInputs(); render(); }));
-    document.querySelectorAll('.chips button').forEach((b) => b.addEventListener('click', () => { $('#horizon').value = b.dataset.h; saveInputs(); render(); }));
-    const tabs = [...document.querySelectorAll('.tabs button')];
-    tabs.forEach((b, i) => {
-      b.addEventListener('click', () => setTab(b.dataset.tab));
-      b.addEventListener('keydown', (e) => {
-        const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
-        if (j === null) return;
-        const t = tabs[(j + tabs.length) % tabs.length];
-        t.focus();
-        setTab(t.dataset.tab);
-      });
-    });
-    $('#recipeRows').addEventListener('input', (e) => {
-      const i = +e.target.dataset.i;
-      if (e.target.classList.contains('rf')) recipe[i].slug = e.target.value;
-      if (e.target.classList.contains('rw')) recipe[i].w = parseFloat(e.target.value) || 0;
-      saveInputs();
-      render();
-    });
-    $('#recipeAdd').addEventListener('click', () => { if (recipe.length < 5) { recipe.push({ slug: recipe.at(-1)?.slug, w: 0 }); saveInputs(); render(); } });
-    $('#recipeReset').addEventListener('click', () => { recipe = [{ slug: 'sbs-ahorro-pesos-clase-a', w: 100 }]; saveInputs(); render(); });
-    $('#recipeNames').textContent = RECETAS.join(', ');
-    $('#refreshBtn').addEventListener('click', () => { $('#liveText').textContent = 'Actualizando…'; loadLive(['usdc', 'dolares', 'fciMp', 'fciArq', 'fciSbsAhorro']).then(render); });
-    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', render);
-    let rw = 0;
-    window.addEventListener('resize', () => { if (window.innerWidth !== rw) { rw = window.innerWidth; if (last) renderMeter(last); } });
-    setTab(activeTab);
-    render();
-
-    await loadSnapshot();
-    render();
-    await loadLive(['usdc', 'dolares', 'fciMp', 'fciArq', 'fciSbsAhorro', 'inflacion', 'rem', 'cuentasUsd']);
-    render();
-    const missing = ['histCripto', 'histMayorista', 'histMp'].filter((k) => !ST[k] || ST[k].kind === 'ref');
-    if (missing.length) { await loadLive(missing); render(); }
-    setInterval(() => { if (document.visibilityState === 'visible') loadLive(['usdc', 'dolares']).then(render); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadLive(['usdc', 'dolares']).then(render); });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  pintar();
+  setInterval(async () => {
+    if (document.visibilityState !== 'visible') return;
+    await cargarVivo(['usdc', 'dolares']);
+    // no repintar debajo del dedo
+    if (!$('#pista').classList.contains('arrastra') && !document.activeElement?.closest?.('#ingredientes, #lugar, #ajustes')) pintar();
+  }, 60000);
 })();

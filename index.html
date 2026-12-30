@@ -3,165 +3,211 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>¿USDC o pesos? · ARQ, Mercado Pago y Bank of America</title>
-  <meta name="description" content="¿Conviene dejar los USDC en ARQ (o los USD en Bank of America) o pasarlos a pesos en Mercado Pago, ARQ o Brubank? Cotizaciones, tasas, fondos, REM, techo de la banda e inflación en vivo.">
-  <meta name="theme-color" content="#f3f5f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101418" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='26' width='56' height='12' rx='6' fill='%23257de0'/%3E%3Crect x='34' y='26' width='26' height='12' rx='6' fill='%23ec4647'/%3E%3Crect x='31' y='12' width='4' height='40' rx='2' fill='%2314181d'/%3E%3C/svg%3E">
+  <title>¿Dólares o pesos?</title>
+  <meta name="description" content="Una carrera entre tus dólares y la bici en pesos: mirá en vivo cuál conviene hoy, dónde rinde más y qué pasa con la inflación.">
+  <meta name="theme-color" content="#0b7443">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230f9d58'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%231b7fd6'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23ffc531'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
-  <link rel="stylesheet" href="assets/style.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.js" defer></script>
-  <script src="assets/app.js" defer></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+  <link rel="stylesheet" href="assets/style.css?v=3">
+  <script type="module" src="assets/app.js?v=3"></script>
 </head>
-<body>
-<main class="wrap">
+<body data-gana="espera">
+<!-- iconos --><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-apple" viewBox="0 0 24 24"><path d="M12 6.528V3a1 1 0 0 1 1-1"/> <path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21"/></symbol><symbol id="i-arrow-up-to-line" viewBox="0 0 24 24"><path d="M5 3h14"/> <path d="m18 13-6-6-6 6"/> <path d="M12 7v14"/></symbol><symbol id="i-banana" viewBox="0 0 24 24"><path d="M4 13c3.5-2 8-2 10 2a5.5 5.5 0 0 1 8 5"/> <path d="M5.15 17.89c5.52-1.52 8.65-6.89 7-12C11.55 4 11.5 2 13 2c3.22 0 5 5.5 5 8 0 6.5-4.2 12-10.49 12C5.11 22 2 22 2 20c0-1.5 1.14-1.55 3.15-2.11"/></symbol><symbol id="i-banknote" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/> <circle cx="12" cy="12" r="2"/> <path d="M6 12h.01M18 12h.01"/></symbol><symbol id="i-beef" viewBox="0 0 24 24"><path d="M16.4 13.7A6.5 6.5 0 1 0 6.28 6.6c-1.1 3.13-.78 3.9-3.18 6.08A3 3 0 0 0 5 18c4 0 8.4-1.8 11.4-4.3"/> <path d="m18.5 6 1.754 3.5a6.48 6.48 0 0 1-1.854 8.2C15.4 20.2 11 22 7 22a3 3 0 0 1-2.68-1.66L2.4 16.5"/> <circle cx="12.5" cy="8.5" r="2.5"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><path d="M12 17.5v-2.672a2 2 0 0 0-.586-1.414l-2.006-2.006a.5.5 0 0 1 .053-.754l3.116-2.337a.5.5 0 0 1 .716.123l1.113 1.67a2 2 0 0 0 1.664.89H17"/> <circle cx="16" cy="5" r="1" fill="currentColor"/> <circle cx="18.5" cy="17.5" r="3.5"/> <circle cx="5.5" cy="17.5" r="3.5"/></symbol><symbol id="i-cake" viewBox="0 0 24 24"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/> <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/> <path d="M2 21h20"/> <path d="M7 8v3"/> <path d="M12 8v3"/> <path d="M17 8v3"/> <path d="M7 4h.01"/> <path d="M12 4h.01"/> <path d="M17 4h.01"/></symbol><symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v3"/> <path d="M16 2v3"/> <rect x="3" y="3" width="18" height="18" rx="2"/> <path d="M3 9h18"/> <path d="M8 13h.01"/> <path d="M12 13h.01"/> <path d="M16 13h.01"/> <path d="M8 17h.01"/> <path d="M12 17h.01"/> <path d="M16 17h.01"/></symbol><symbol id="i-candy" viewBox="0 0 24 24"><path d="M10 7v10.9"/> <path d="M14 6.1V17"/> <path d="M16 7V3a1 1 0 0 1 1.707-.707 2.5 2.5 0 0 0 2.152.717 1 1 0 0 1 1.131 1.131 2.5 2.5 0 0 0 .717 2.152A1 1 0 0 1 21 8h-4"/> <path d="M16.536 7.465a5 5 0 0 0-7.072 0l-2 2a5 5 0 0 0 0 7.07 5 5 0 0 0 7.072 0l2-2a5 5 0 0 0 0-7.07"/> <path d="M8 17v4a1 1 0 0 1-1.707.707 2.5 2.5 0 0 0-2.152-.717 1 1 0 0 1-1.131-1.131 2.5 2.5 0 0 0-.717-2.152A1 1 0 0 1 3 16h4"/></symbol><symbol id="i-carrot" viewBox="0 0 24 24"><path d="M15 16a1 1 0 0 0-7-7q-4 4-5.987 12.385a.5.5 0 0 0 .602.602Q11 20 15 16l-3-3"/> <path d="M15 9q4 4 7 0-3-4-7 0 4-4 0-7-4 3 0 7"/> <path d="m8 15-2.58-2.58"/></symbol><symbol id="i-chef-hat" viewBox="0 0 24 24"><path d="M10 11v5"/> <path d="M14 11v5"/> <path d="M6 12.65c0-.457-.316-.844-.727-1.041A4 4 0 0 1 7.52 4.034a1.53 1.53 0 0 0 1.367-.547 4 4 0 0 1 6.225 0 1.53 1.53 0 0 0 1.367.547 4 4 0 0 1 2.248 7.575c-.411.197-.727.584-.727 1.04V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/> <path d="M6 16h12"/></symbol><symbol id="i-cherry" viewBox="0 0 24 24"><path d="M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3"/> <path d="M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3"/> <path d="M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12"/> <path d="M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-citrus" viewBox="0 0 24 24"><path d="M21.66 17.67a1.08 1.08 0 0 1-.04 1.6A12 12 0 0 1 4.73 2.38a1.1 1.1 0 0 1 1.61-.04z"/> <path d="M19.65 15.66A8 8 0 0 1 8.35 4.34"/> <path d="m14 10-5.5 5.5"/> <path d="M14 17.85V10H6.15"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/> <path d="M12 6v6l4 2"/></symbol><symbol id="i-coffee" viewBox="0 0 24 24"><path d="M10 2v2"/> <path d="M14 2v2"/> <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/> <path d="M6 2v2"/></symbol><symbol id="i-cookie" viewBox="0 0 24 24"><path d="M11 17h.01"/> <path d="M11.496 2c.324-.016.558.292.529.615a4 4 0 0 0 4.235 4.368.713.713 0 0 1 .758.757 4 4 0 0 0 4.366 4.237c.323-.03.63.204.614.527a10 10 0 0 1-2.915 6.566A1 1 0 1 1 4.93 4.918 10 10 0 0 1 11.496 2"/> <path d="M12 12h.01"/> <path d="M16 16h.01"/> <path d="M16 3h.01"/> <path d="M21 4h.01"/> <path d="M21 8h.01"/> <path d="M7 14h.01"/> <path d="M9 8h.01"/></symbol><symbol id="i-croissant" viewBox="0 0 24 24"><path d="M10.2 18H4.774a1.5 1.5 0 0 1-1.352-.97 11 11 0 0 1 .132-6.487"/> <path d="M18 10.2V4.774a1.5 1.5 0 0 0-.97-1.352 11 11 0 0 0-6.486.132"/> <path d="M18 5a4 3 0 0 1 4 3 2 2 0 0 1-2 2 10 10 0 0 0-5.139 1.42"/> <path d="M5 18a3 4 0 0 0 3 4 2 2 0 0 0 2-2 10 10 0 0 1 1.42-5.14"/> <path d="M8.709 2.554a10 10 0 0 0-6.155 6.155 1.5 1.5 0 0 0 .676 1.626l9.807 5.42a2 2 0 0 0 2.718-2.718l-5.42-9.807a1.5 1.5 0 0 0-1.626-.676"/></symbol><symbol id="i-cup-soda" viewBox="0 0 24 24"><path d="m6 8 1.75 12.28a2 2 0 0 0 2 1.72h4.54a2 2 0 0 0 2-1.72L18 8"/> <path d="M5 8h14"/> <path d="M7 15a6.47 6.47 0 0 1 5 0 6.47 6.47 0 0 0 5 0"/> <path d="m12 8 1-6h2"/></symbol><symbol id="i-donut" viewBox="0 0 24 24"><path d="M20.5 10a2.5 2.5 0 0 1-2.4-3H18a2.95 2.95 0 0 1-2.6-4.4 10 10 0 1 0 6.3 7.1c-.3.2-.8.3-1.2.3"/> <circle cx="12" cy="12" r="3"/></symbol><symbol id="i-egg" viewBox="0 0 24 24"><path d="M12 2C8 2 4 8 4 14a8 8 0 0 0 16 0c0-6-4-12-8-12"/></symbol><symbol id="i-equal" viewBox="0 0 24 24"><line x1="5" x2="19" y1="9" y2="9"/> <line x1="5" x2="19" y1="15" y2="15"/></symbol><symbol id="i-fish" viewBox="0 0 24 24"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6"/> <path d="M18 12v.5"/> <path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"/> <path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"/> <path d="M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4"/> <path d="m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98"/></symbol><symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/></symbol><symbol id="i-grape" viewBox="0 0 24 24"><path d="M22 5V2l-5.89 5.89"/> <circle cx="16.6" cy="15.89" r="3"/> <circle cx="8.11" cy="7.4" r="3"/> <circle cx="12.35" cy="11.65" r="3"/> <circle cx="13.91" cy="5.85" r="3"/> <circle cx="18.15" cy="10.09" r="3"/> <circle cx="6.56" cy="13.2" r="3"/> <circle cx="10.8" cy="17.44" r="3"/> <circle cx="5" cy="19" r="3"/></symbol><symbol id="i-ham" viewBox="0 0 24 24"><path d="M13.144 21.144A7.274 10.445 45 1 0 2.856 10.856"/> <path d="M13.144 21.144A7.274 4.365 45 0 0 2.856 10.856a7.274 4.365 45 0 0 10.288 10.288"/> <path d="M16.565 10.435 18.6 8.4a2.501 2.501 0 1 0 1.65-4.65 2.5 2.5 0 1 0-4.66 1.66l-2.024 2.025"/> <path d="m8.5 16.5-1-1"/></symbol><symbol id="i-ice-cream-cone" viewBox="0 0 24 24"><path d="m7 11 4.08 10.35a1 1 0 0 0 1.84 0L17 11"/> <path d="M17 7A5 5 0 0 0 7 7"/> <path d="M17 7a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/> <path d="M12 16v-4"/> <path d="M12 8h.01"/></symbol><symbol id="i-landmark" viewBox="0 0 24 24"><path d="M10 18v-7"/> <path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/> <path d="M14 18v-7"/> <path d="M18 18v-7"/> <path d="M3 22h18"/> <path d="M6 18v-7"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/> <path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol><symbol id="i-milk" viewBox="0 0 24 24"><path d="M8 2h8"/> <path d="M9 2v2.789a4 4 0 0 1-.672 2.219l-.656.984A4 4 0 0 0 7 10.212V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.789a4 4 0 0 0-.672-2.219l-.656-.984A4 4 0 0 1 15 4.788V2"/> <path d="M7 15a6.47 6.47 0 0 1 5 0 6.47 6.47 0 0 0 5 0"/></symbol><symbol id="i-move-horizontal" viewBox="0 0 24 24"><path d="m18 8 4 4-4 4"/> <path d="M2 12h20"/> <path d="m6 8-4 4 4 4"/></symbol><symbol id="i-nut" viewBox="0 0 24 24"><path d="M16.847 5.847 20 9a7.23 7.23 0 0 1 1.551 7.516C21.241 17.352 21 17.932 21 19v1a1 1 0 0 1-1 1h-1c-1.069 0-1.648.242-2.485.552A7.2 7.2 0 0 1 9.002 20l-3.155-3.153"/> <path d="M18.21 5.43c-1.71.69-5.07 1.07-6.71 1.07.46 1.38.91 2.74.61 4.88a.88.88 0 0 1-.73.74c-1.78.28-3.54-.17-4.88-.62 0 1.64-.38 5-1.07 6.71-.21.52-.82.55-1.17.12A10 10 0 0 1 18.33 4.26c.43.35.4.97-.12 1.17"/> <path d="M4.93 4.93 3 3a.7.7 0 0 1 0-1"/></symbol><symbol id="i-percent" viewBox="0 0 24 24"><line x1="19" x2="5" y1="5" y2="19"/> <circle cx="6.5" cy="6.5" r="2.5"/> <circle cx="17.5" cy="17.5" r="2.5"/></symbol><symbol id="i-piggy-bank" viewBox="0 0 24 24"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/> <path d="M16 10h.01"/> <path d="M2 8v1a2 2 0 0 0 2 2h1"/></symbol><symbol id="i-pizza" viewBox="0 0 24 24"><path d="m12 14-1 1"/> <path d="m13.75 18.25-1.25 1.42"/> <path d="M17.775 5.654a15.68 15.68 0 0 0-12.121 12.12"/> <path d="M18.8 9.3a1 1 0 0 0 2.1 7.7"/> <path d="M21.964 20.732a1 1 0 0 1-1.232 1.232l-18-5a1 1 0 0 1-.695-1.232A19.68 19.68 0 0 1 15.732 2.037a1 1 0 0 1 1.232.695z"/></symbol><symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/> <path d="M12 5v14"/></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/> <path d="M21 3v5h-5"/> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/> <path d="M8 16H3v5"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/> <path d="M3 11v-1a4 4 0 0 1 4-4h14"/> <path d="m7 22-4-4 4-4"/> <path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol><symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></symbol><symbol id="i-salad" viewBox="0 0 24 24"><path d="M19.496 12a2.5 2.5 0 0 0 .399-2.214A2 2 0 0 0 20.32 6.5 2 2 0 0 0 19 3a2 2 0 0 0-1.5.68 2 2 0 0 0-3.287.424 2.5 2.5 0 0 0-3.189 2.06A3 3 0 0 0 12 12l4-4"/> <path d="M4 12a1 1 0 0 0-.99 1.133A9 9 0 0 0 12 21a9 9 0 0 0 8.99-7.867A1 1 0 0 0 20 12z"/> <path d="M7 21h10"/> <path d="M9.85 6.907A3.5 3.5 0 0 0 5.05 12"/></symbol><symbol id="i-sandwich" viewBox="0 0 24 24"><path d="m2.37 11.223 8.372-6.777a2 2 0 0 1 2.516 0l8.371 6.777"/> <path d="M21 15a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-5.25"/> <path d="M3 15a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h9"/> <path d="m6.67 15 6.13 4.6a2 2 0 0 0 2.8-.4l3.15-4.2"/> <rect width="20" height="4" x="2" y="11" rx="1"/></symbol><symbol id="i-shopping-cart" viewBox="0 0 24 24"><path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18"/> <path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25"/> <circle cx="18" cy="20" r="2"/> <circle cx="8" cy="20" r="2"/></symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/> <path d="M12 19H3"/> <path d="M14 3v4"/> <path d="M16 17v4"/> <path d="M21 12h-9"/> <path d="M21 19h-5"/> <path d="M21 5h-7"/> <path d="M8 10v4"/> <path d="M8 12H3"/></symbol><symbol id="i-soup" viewBox="0 0 24 24"><path d="M11.248 3c.273.1.808.53.747 1.36-.05.83-.938 1.2-.989 2.02-.06.78.333 1.24.727 1.62"/> <path d="M16.252 3c.268.1.794.53.745 1.36-.06.83-.923 1.2-.993 2.02-.05.78.338 1.24.725 1.62"/> <path d="M19.5 12 22 6"/> <path d="M4 12a1 1 0 0 0-.99 1.133A9 9 0 0 0 12 21a9 9 0 0 0 8.99-7.867A1 1 0 0 0 20 12z"/> <path d="M6.252 3c.268.1.794.53.745 1.36-.06.83-.923 1.2-.993 2.02-.05.78.338 1.24.735 1.62"/> <path d="M7 21h10"/></symbol><symbol id="i-sprout" viewBox="0 0 24 24"><path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3"/> <path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4"/> <path d="M5 21h14"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/> <path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/> <path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/> <path d="M4 22h16"/> <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/> <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/></symbol><symbol id="i-utensils" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/> <path d="M7 2v20"/> <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7"/></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol><symbol id="i-wheat" viewBox="0 0 24 24"><path d="M2 22 16 8"/> <path d="M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/> <path d="M7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/> <path d="M11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/> <path d="M20 2h2v2a4 4 0 0 1-4 4h-2V6a4 4 0 0 1 4-4"/> <path d="M11.47 17.47 13 19l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L5 19l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/> <path d="M15.47 13.47 17 15l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L9 15l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/> <path d="M19.47 9.47 21 11l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L13 11l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></symbol><symbol id="i-aji" viewBox="0 0 24 24"><path d="M17 7.500c1.500 6-3.500 13-14 13.500 7-2.500 7.500-7.500 8-11 .5-3.500 5-4.500 6-2.500z" fill="currentColor" stroke="none"/><path d="M15.500 6c.2-2 1.500-3 3.500-3" fill="none"/></symbol></svg><!-- /iconos -->
 
-  <header class="top">
-    <h1>¿USDC o pesos?</h1>
-    <div class="status">
-      <span id="liveDot" class="dot dot-wait" aria-hidden="true"></span>
-      <span id="liveText">Cargando…</span>
-      <button id="refreshBtn" class="icon-btn" type="button" aria-label="Actualizar cotizaciones">↻</button>
-    </div>
-  </header>
+<main class="app">
 
-  <!-- Veredicto -->
-  <section class="verdict" id="hero" aria-live="polite">
-    <h2 id="verdict">Calculando…</h2>
-    <p id="verdictSub" class="verdict-sub"></p>
-    <div id="meter" class="meter" role="img" aria-label="Suba mensual del dólar por escenario frente al punto de corte"></div>
-    <p id="rule" class="rule"></p>
-
-    <div class="controls">
-      <div class="chips" role="group" aria-label="Plazo">
-        <button type="button" data-h="7">7 d</button>
-        <button type="button" data-h="30">30 d</button>
-        <button type="button" data-h="90">90 d</button>
-        <button type="button" data-h="180">6 m</button>
-        <button type="button" data-h="365">1 año</button>
+  <!-- HOY: la carrera -->
+  <section class="vista hoy" id="v-hoy" aria-label="Hoy">
+    <div class="cielo" id="cielo">
+      <header class="barra">
+        <h1>¿Dólares o pesos?</h1>
+        <button type="button" class="redondo" id="refrescar" aria-label="Actualizar cotizaciones"><span class="pulso" id="pulso"></span><svg class="i"><use href="#i-refresh-cw"/></svg></button>
+        <button type="button" class="redondo" id="abrirAjustes" aria-label="Montos y ajustes"><svg class="i"><use href="#i-sliders-horizontal"/></svg></button>
+      </header>
+      <div class="veredicto" aria-live="polite">
+        <p class="titular" id="titular">Preparando<br>la carrera</p>
+        <p class="premio" id="premio" hidden>
+          <span class="copa"><svg class="i"><use href="#i-trophy"/></svg></span>
+          <span><b id="ventaja">0</b><small><span id="ventajaDe"></span><button type="button" id="monto"></button></small></span>
+        </p>
       </div>
-      <div class="selects">
-        <label><span>El dólar sube</span>
-          <select id="scenario">
-            <option value="rem">Según el REM</option>
-            <option value="m1">Ritmo último mes</option>
-            <option value="m3">Ritmo 3 meses</option>
-            <option value="m12">Ritmo 12 meses</option>
-            <option value="techo">Techo de la banda</option>
-            <option value="cero">Quieto</option>
-            <option value="manual">Mi estimación</option>
-          </select>
-        </label>
-        <label><span>Pesos en</span>
-          <select id="pesoSrc">
-            <option value="mp7">Mercado Pago</option>
-            <option value="mp30">MP (rinde 30 d)</option>
-            <option value="arq7">ARQ Pesos</option>
-            <option value="bru">Brubank Max</option>
-            <option value="bruSel">Brubank Max 22%</option>
-            <option value="sbs">Brubank FCI Ahorro</option>
-            <option value="manual">Otra tasa</option>
-          </select>
-        </label>
-      </div>
+      <svg class="ciudad" viewBox="0 0 400 74" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <path d="M0 74V52h14V40h13v12h12V30h7v-6h8v6h7v24h16V44h14v10h12V36h8v-8h4v8h8v20h22v18z"/>
+        <path d="M150 74V56h26v18zM206 74V54h18V42h18v14h12v18z"/>
+        <path d="M185.500 74 188 18l3-9 3 9 2.500 56z"/>
+        <path d="M254 74V56h6c0-15 8-25 20-27v-7h2v7c12 2 20 12 20 27h10V42h13V26h15v30h12V38h19v18h11V46h18v28z"/>
+      </svg>
+      <div class="papelitos" id="papelitos" aria-hidden="true"></div>
     </div>
 
-    <details class="settings">
-      <summary>Montos, tasas y costos</summary>
-      <div class="grid">
-        <label class="field"><span>USDC en ARQ</span><input id="amtUsdc" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
-        <label class="field"><span>USD en Bank of America</span><input id="amtBofa" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
-        <label class="field"><span>Plazo (días)</span><input id="horizon" type="number" inputmode="numeric" min="1" max="730" step="1" value="30"></label>
-        <label class="field" id="pesoManualWrap" hidden><span>Tasa en pesos (TNA %)</span><input id="pesoTnaManual" type="number" inputmode="decimal" step="any" value="20"></label>
-        <label class="field" id="depManualWrap" hidden><span>Suba del dólar (% por mes)</span><input id="depManual" type="number" inputmode="decimal" step="any" value="2"></label>
-        <label class="field"><span>USDC en ARQ (% anual)</span><input id="yArq" type="number" inputmode="decimal" step="any" value="2"></label>
-        <label class="field"><span>Bank of America (% anual)</span><input id="yBofa" type="number" inputmode="decimal" step="any" value="0.01"></label>
-        <label class="field"><span>Costo BofA → ARQ (US$)</span><input id="achFee" type="number" inputmode="decimal" step="any" value="3"></label>
-        <label class="field"><span>Días del ACH</span><input id="achDays" type="number" inputmode="numeric" step="1" value="5"></label>
-        <label class="field"><span>Vendés USDC a (ARS)</span><input id="bidManual" type="number" inputmode="decimal" step="any" placeholder="en vivo"></label>
-        <label class="field"><span>Comprás USDC a (ARS)</span><input id="askManual" type="number" inputmode="decimal" step="any" placeholder="en vivo"></label>
+    <div class="pista" id="pista">
+      <div class="carril" id="carrilPesos">
+        <div class="cartel">
+          <label class="elige"><svg class="i"><use href="#i-bike"/></svg><span class="sr">Pesos en</span><select id="lugar"></select><svg class="i chico"><use href="#i-chevron-down"/></svg></label>
+          <output id="pasoPesos">—</output>
+        </div>
+        <div class="calle" id="callePesos">
+          <i class="estela"></i>
+          <div class="movil bici" id="bici" aria-hidden="true">
+            <svg viewBox="0 -8 84 74">
+              <g class="rueda"><circle cx="18" cy="49" r="14"/><path d="M18 35v28M4 49h28M8 39l20 20M28 39 8 59"/></g>
+              <g class="rueda"><circle cx="66" cy="49" r="14"/><path d="M66 35v28M52 49h28M56 39l20 20M76 39 56 59"/></g>
+              <path class="cuadro" d="M18 49 32 27l26-1-19 23zM32 27l7 22M58 26l8 23M58 26l-3-9 9-2M26 24h11"/>
+              <g class="pedal"><circle cx="39" cy="49" r="4.5"/><path d="M39 49l7 6"/></g>
+              <path class="pierna" d="M37 22l9 13-3 17M45 14l15 3"/>
+              <g class="sol"><path d="M41-7v5M41 18v5M26 8h-5M61 8h-5M30.4-2.600l-3.500-3.500M55-6.100l-3.500 3.500M30.400 18.600l-3.500 3.500M51.500 18.600l3.500 3.500"/><circle cx="41" cy="8" r="11"/><path class="cara" d="M38 6v.5M45 6v.5M37.500 11q4 3.500 8 0"/></g>
+            </svg>
+          </div>
+        </div>
       </div>
-      <p class="note">ARQ indica que su cuenta remunerada en USDs no está disponible en Argentina. Si no ves el 2% en tu app, poné 0.</p>
-    </details>
+      <div class="carril" id="carrilDolar">
+        <div class="calle" id="calleDolar">
+          <i class="llegada" id="llegada"></i>
+          <i class="estela"></i>
+          <div class="movil moneda" id="moneda" role="slider" tabindex="0" aria-label="Cuánto sube el dólar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <svg viewBox="0 0 52 52" aria-hidden="true">
+              <g class="canto"><circle cx="26" cy="26" r="24"/><circle class="muesca" cx="26" cy="26" r="20.500"/></g>
+              <text x="26" y="31.500">US$</text>
+            </svg>
+          </div>
+        </div>
+        <div class="regla" id="regla" aria-hidden="true"></div>
+        <div class="cartel">
+          <span class="elige quieto"><svg class="i"><use href="#i-banknote"/></svg><span>Dólar <small id="dolarComo"></small></span></span>
+          <output id="pasoDolar">—</output>
+        </div>
+      </div>
+      <p class="pista-tip" id="tip"><svg class="i chico"><use href="#i-move-horizontal"/></svg>Arrastrá el dólar y mirá cuándo se da vuelta</p>
+    </div>
+
+    <div class="mandos">
+      <div class="plazos" role="group" aria-label="Plazo">
+        <button type="button" data-h="7">7 días</button><button type="button" data-h="30">1 mes</button><button type="button" data-h="90">3 meses</button><button type="button" data-h="180">6 meses</button><button type="button" data-h="365">1 año</button>
+      </div>
+      <h2 class="pregunta">¿Qué va a hacer el dólar?</h2>
+      <div class="futuros" id="futuros" role="group" aria-label="Qué hace el dólar"></div>
+      <p class="clave"><span><i class="ln t b"></i>Hasta dónde llega la bici</span><span><i class="ln d"></i>El dólar</span></p>
+      <details class="cuenta">
+        <summary><svg class="i chico"><use href="#i-info"/></svg>¿Por qué la bici llega hasta ahí?</summary>
+        <div class="suma" id="suma"></div>
+      </details>
+    </div>
   </section>
 
-  <!-- Pestañas -->
-  <nav class="tabs" role="tablist" aria-label="Detalle">
-    <button role="tab" id="t-esc" aria-controls="p-esc" data-tab="esc">Escenarios</button>
-    <button role="tab" id="t-bru" aria-controls="p-bru" data-tab="bru">Brubank</button>
-    <button role="tab" id="t-infl" aria-controls="p-infl" data-tab="infl">Inflación</button>
-    <button role="tab" id="t-hist" aria-controls="p-hist" data-tab="hist">Historia</button>
-    <button role="tab" id="t-mkt" aria-controls="p-mkt" data-tab="mkt">Mercado</button>
-    <button role="tab" id="t-bofa" aria-controls="p-bofa" data-tab="bofa">BofA</button>
+  <div class="resto">
+  <nav class="menu" role="tablist" aria-label="Secciones">
+    <button type="button" role="tab" data-v="hoy"><svg class="i"><use href="#i-bike"/></svg>Hoy</button>
+    <button type="button" role="tab" data-v="donde"><svg class="i"><use href="#i-trophy"/></svg>Dónde</button>
+    <button type="button" role="tab" data-v="precios"><svg class="i"><use href="#i-shopping-cart"/></svg>Precios</button>
+    <button type="button" role="tab" data-v="historia"><svg class="i"><use href="#i-calendar-days"/></svg>Historia</button>
+    <button type="button" role="tab" data-v="techo"><svg class="i"><use href="#i-arrow-up-to-line"/></svg>Techo</button>
   </nav>
 
-  <section class="panel" role="tabpanel" id="p-esc" aria-labelledby="t-esc">
-    <table class="tbl" id="scnTable"><thead></thead><tbody></tbody></table>
-    <p class="fine" id="scnNote"></p>
+  <!-- DÓNDE -->
+  <section class="vista" id="v-donde" role="tabpanel" aria-label="Dónde" hidden>
+    <h2 class="grande">¿Dónde rinde más?</h2>
+    <div class="cambia" role="group" aria-label="Qué comparar">
+      <button type="button" data-donde="lugares"><svg class="i chico"><use href="#i-wallet"/></svg>Lugares</button>
+      <button type="button" data-donde="fondos"><svg class="i chico"><use href="#i-utensils"/></svg>Fondos y recetas</button>
+    </div>
+    <div id="d-lugares">
+      <p class="bajada" id="rankDe"></p>
+      <ol class="rank" id="rank"></ol>
+      <p class="clave"><span><i class="pt p"></i>En pesos</span><span><i class="pt d"></i>En dólares</span></p>
+      <div class="viaje" id="viaje">
+        <h3>¿Traigo los dólares de Bank of America?</h3>
+        <div class="ruta">
+          <span class="parada"><svg class="i"><use href="#i-landmark"/></svg><b>BofA</b><small id="vjBofa"></small></span>
+          <span class="tramo"><i></i><em id="vjCosto"></em><svg class="i"><use href="#i-plane"/></svg></span>
+          <span class="parada"><svg class="i"><use href="#i-wallet"/></svg><b>ARQ</b><small id="vjArq"></small></span>
+        </div>
+        <div class="repago" id="repago"></div>
+      </div>
+    </div>
+    <div id="d-fondos" hidden>
+      <p class="bajada">Fondos de Brubank en el último año, contra el dólar</p>
+      <ol class="rank fondos" id="fondos"></ol>
+      <p class="clave"><span><i class="pt p"></i>Le ganó al dólar</span><span><i class="pt d"></i>Ganó el dólar</span><span><svg class="aji"><use href="#i-aji"/></svg>Más ajíes, más riesgo</span></p>
+      <button type="button" class="mas" id="masFondos"></button>
+      <div class="receta">
+        <h3><svg class="i"><use href="#i-chef-hat"/></svg>Armá tu receta</h3>
+        <p class="bajada">Copiá los fondos que ves en la app de Brubank</p>
+        <div class="plato"><svg id="plato" viewBox="0 0 160 160" role="img" aria-label="Mezcla de fondos"></svg><p id="recetaDa"></p></div>
+        <div id="ingredientes"></div>
+        <button type="button" class="mas" id="masIngrediente"><svg class="i chico"><use href="#i-plus"/></svg>Sumar fondo</button>
+      </div>
+    </div>
   </section>
 
-  <section class="panel" role="tabpanel" id="p-bru" aria-labelledby="t-bru" hidden>
-    <dl class="rows" id="bruAccounts"></dl>
-    <p class="fine" id="bruNote"></p>
-    <h3 class="subhead">Fondos (SBS Asset Management)</h3>
-    <div class="mrow fine" id="sbsHead" style="border:0;padding-bottom:0"></div>
-    <div class="mlist" id="sbsList"></div>
-    <details class="more" id="sbsMore" hidden><summary>Otros fondos SBS (<span id="sbsMoreN"></span>)</summary><div class="mlist" id="sbsRest"></div></details>
-    <p class="fine">Rendimiento pasado de cada fondo, comparado con lo que subió el dólar. En fondos de bonos o acciones no anticipa el futuro.</p>
-    <h3 class="subhead">Tu receta</h3>
-    <p class="fine">En la app, cada receta (<span id="recipeNames"></span>) muestra sus fondos y porcentajes. Copialos acá para ver cómo le fue a la mezcla.</p>
-    <div class="recipe" id="recipeRows"></div>
-    <p class="fine"><button type="button" class="linkbtn" id="recipeAdd">Agregar fondo</button> · <button type="button" class="linkbtn" id="recipeReset">Reiniciar</button></p>
-    <p id="recipeOut"></p>
+  <!-- PRECIOS -->
+  <section class="vista" id="v-precios" role="tabpanel" aria-label="Precios" hidden>
+    <h2 class="grande">¿Me alcanza para lo mismo?</h2>
+    <div class="cambia" role="group" aria-label="Período">
+      <button type="button" data-carrito="pasado"><svg class="i chico"><use href="#i-rotate-ccw"/></svg>El último año</button>
+      <button type="button" data-carrito="futuro"><svg class="i chico"><use href="#i-clock"/></svg><span id="carritoFuturo">Lo que viene</span></button>
+    </div>
+    <p class="bajada" id="carritoDe"></p>
+    <div class="carritos" id="carritos"></div>
+    <div class="fuegos" id="fuegos"></div>
   </section>
 
-  <section class="panel" role="tabpanel" id="p-infl" aria-labelledby="t-infl" hidden>
-    <dl class="stats" id="inflStats"></dl>
-    <table class="tbl" id="realTable">
-      <thead></thead>
-      <tbody></tbody>
-    </table>
-    <p class="fine">Real AR: poder de compra si gastás en pesos. Real EE.UU.: si ahorrás para gastos en dólares.</p>
-    <p id="pastLine"></p>
+  <!-- HISTORIA -->
+  <section class="vista" id="v-historia" role="tabpanel" aria-label="Historia" hidden>
+    <h2 class="grande">¿Quién ganó antes?</h2>
+    <p class="bajada" id="histDe"></p>
+    <div class="cinchada" id="cinchada"></div>
+    <div class="burbujas" id="burbujas"></div>
+    <p class="detalle" id="burbujaDe" aria-live="polite"></p>
   </section>
 
-  <section class="panel" role="tabpanel" id="p-hist" aria-labelledby="t-hist" hidden>
-    <p class="fine" id="histLead"></p>
-    <div class="legend" id="histLegend"></div>
-    <div class="chart-box"><canvas id="histChart" role="img" aria-label="Pasar a pesos contra quedarse en USDC, por ventana del último año"></canvas></div>
-    <p id="histSummary"></p>
-    <details class="more"><summary>Ver datos</summary><table class="tbl" id="histTable"><thead><tr><th>Desde</th><th>Hasta</th><th class="r">Pesos vs USDC</th></tr></thead><tbody></tbody></table></details>
+  <!-- TECHO -->
+  <section class="vista" id="v-techo" role="tabpanel" aria-label="Techo" hidden>
+    <h2 class="grande">¿Cuánto puede subir?</h2>
+    <p class="bajada" id="techoDe"></p>
+    <div class="grafico" id="grafico"></div>
+    <p class="clave"><span><i class="ln d"></i>USDC</span><span><i class="ln m"></i>Mayorista</span><span><i class="ln t"></i>Techo del Banco Central</span></p>
+    <div class="precios" id="precios"></div>
   </section>
-
-  <section class="panel" role="tabpanel" id="p-mkt" aria-labelledby="t-mkt" hidden>
-    <dl class="rows" id="mktList"></dl>
-    <div class="legend" id="bandLegend"></div>
-    <div class="chart-box"><canvas id="bandChart" role="img" aria-label="Dólar cripto, mayorista, techo de la banda y línea de equilibrio"></canvas></div>
-    <p class="fine" id="bandSummary"></p>
-    <details class="more"><summary>USDC en todos los exchanges</summary><table class="tbl" id="exTable"><thead><tr><th>Exchange</th><th class="r">Vendés a</th><th class="r">Comprás a</th></tr></thead><tbody></tbody></table></details>
-  </section>
-
-  <section class="panel" role="tabpanel" id="p-bofa" aria-labelledby="t-bofa" hidden>
-    <table class="tbl" id="bofaTable"><thead><tr><th>Tus dólares de BofA</th><th class="r">Al final</th><th class="r">vs. dejarlos</th></tr></thead><tbody></tbody></table>
-    <p class="fine" id="bofaNote"></p>
-  </section>
-
-  <details class="more about">
-    <summary>Cómo se calcula y fuentes</summary>
-    <ul class="method">
-      <li>Pasar a pesos = vender USDC en ARQ, dejar los pesos rindiendo con interés diario y recomprar USDC al final. Incluye la diferencia entre precio de compra y de venta.</li>
-      <li>Punto de corte: la suba mensual del dólar con la que ambas opciones empatan.</li>
-      <li>REM: ritmo mensual del tipo de cambio que esperan los analistas que releva el BCRA, aplicado al precio actual del USDC.</li>
-      <li>Techo de la banda: $2.032,88 al 31/12/2026, ajustado cada mes por la inflación de dos meses antes. Se mantiene la brecha actual entre USDC y mayorista.</li>
-      <li>Inflación: INDEC para lo publicado, REM para lo que viene; EE.UU.: último dato anual del BLS.</li>
-      <li>Las TNA de los fondos son lo que rindieron los últimos 7 días, no una promesa. No es asesoramiento financiero.</li>
-    </ul>
-    <ul class="sources" id="sources"></ul>
-    <p class="fine"><a href="https://github.com/webpolis/usdc-o-pesos">Código en GitHub</a></p>
-  </details>
-
+  </div>
 </main>
+
+<dialog id="ajustes" aria-label="Montos y ajustes">
+  <form method="dialog">
+    <header><h2>Tu plata</h2><button class="redondo" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="campos dos">
+      <label><span><svg class="i chico"><use href="#i-wallet"/></svg>USDC en ARQ</span><input data-p="usdc" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label><span><svg class="i chico"><use href="#i-landmark"/></svg>US$ en BofA</span><input data-p="bofa" type="number" inputmode="decimal" min="0" step="any"></label>
+    </div>
+    <h3>Lo que rinden tus dólares, por año</h3>
+    <div class="campos dos">
+      <label><span>ARQ, %</span><input data-p="yArq" type="number" inputmode="decimal" step="any"></label>
+      <label><span>Bank of America, %</span><input data-p="yBofa" type="number" inputmode="decimal" step="any"></label>
+    </div>
+    <p class="aviso"><svg class="i chico"><use href="#i-info"/></svg><span>ARQ dice que esta cuenta no está disponible en Argentina. Si no ves el 2% en tu app, poné 0.</span></p>
+    <h3>Costos y precios</h3>
+    <div class="campos dos">
+      <label><span>Traer de BofA, US$</span><input data-p="fee" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label><span>Días que tarda</span><input data-p="ach" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label><span>Vendés USDC a, $</span><input data-p="bid" type="number" inputmode="decimal" step="any" placeholder="en vivo"></label>
+      <label><span>Comprás USDC a, $</span><input data-p="ask" type="number" inputmode="decimal" step="any" placeholder="en vivo"></label>
+      <label><span>Otra tasa en pesos, TNA %</span><input data-p="tna" type="number" inputmode="decimal" step="any"></label>
+      <label class="tilde"><input data-p="maxSel" type="checkbox"><span>Mi Cuenta Max es de cartera seleccionada</span></label>
+    </div>
+    <details><summary>De dónde salen los datos</summary><ul id="fuentes"></ul></details>
+    <details><summary>Cómo se calcula</summary>
+      <ul class="letra">
+        <li>La bici: vendés USDC en ARQ, los pesos rinden todos los días y al final recomprás USDC.</li>
+        <li>Expertos: el ritmo del dólar que esperan los analistas que encuesta el Banco Central (REM).</li>
+        <li>Techo: $2.032,88 al 31/12/2026, y cada mes se mueve con la inflación de dos meses antes.</li>
+        <li>Las tasas en pesos son lo que rindió cada lugar en los últimos 7 días. Cambian todos los días.</li>
+        <li>En Cuenta Max, lo que pasa el tope se cuenta como si no rindiera.</li>
+        <li>Es información, no un consejo financiero.</li>
+      </ul>
+    </details>
+    <p class="letra"><a href="https://github.com/webpolis/usdc-o-pesos">Código en GitHub</a>. Íconos de Lucide (ISC).</p>
+  </form>
+</dialog>
 </body>
 </html>
