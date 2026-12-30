@@ -339,6 +339,62 @@ function dibujarTecho() {
   ].filter(([, v]) => fin(v)).map(([k, v]) => `<div><b>${pesos(v)}</b>${k}</div>`).join('');
 }
 
+/* ------------------------------------------------------------ ayuda: cómo leer cada pantalla */
+/* Cada renglón muestra el mismo dibujo que se ve en la pantalla y dice qué significa. */
+function guia(clave) {
+  const bici = `<span class="bici">${$('#bici svg').outerHTML}</span>`;
+  const moneda = '<span class="moneda"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><circle class="muesca" cx="26" cy="26" r="20.5"/><text x="26" y="34" style="font-size:24px">$</text></svg></span>';
+  const escena = (en, c, i, si, da) => `<div class="escena"><div class="mini" style="--en:${en}" aria-hidden="true"><i class="riel a"></i><i class="riel b"></i><i class="meta"></i>${bici}${moneda}</div><p>${si}</p><b class="${c}">${ico(i, 'chico')}${da}</b></div>`;
+  const barras = (a, b) => `<span class="ej">${barra(0.7, 1, -1, a)}${barra(-0.7, 1, -1, b)}</span>`;
+  const cosa = (k, c) => `<svg class="i cosa ${c}"><use href="#i-${k}"/></svg>`;
+  const circulos = (...l) => l.map(([c, t]) => `<i class="pt ${c}" style="width:${t}px;height:${t}px"></i>`).join('');
+  return {
+    hoy: ['Cómo leer la carrera', [
+      [bici, '<b>La bici son tus pesos.</b> Avanza lo que rinden, ya descontados el cambio de ida y vuelta y lo que ganarían tus USDC.'],
+      [moneda, '<b>La moneda es el dólar.</b> Avanza lo que sube. Arrastrala para probar.'],
+      ['<svg class="futurito" viewBox="0 0 56 34"><path d="M3 20h50" stroke="var(--pesos)" stroke-width="2" stroke-dasharray="4 4"/><path d="M4 30 52 6" stroke="var(--dolar)" stroke-width="3.5" stroke-linecap="round"/></svg>', '<b>Cada dibujito es un futuro del dólar.</b> Tocá uno y se corre la carrera.'],
+      [`<span class="redondo copia">${ico('refresh-cw')}<i class="pulso vivo"></i></span>`, '<b>Punto verde: precios en vivo.</b> Si está amarillo, son los últimos guardados.'],
+    ], `<div class="escenas">${escena('20%', 'p', 'bike', 'No llega a la línea', 'Pesos')}${escena('84%', 'd', 'banknote', 'Pasa la línea', 'Dólares')}</div>`],
+    lugares: ['Cómo leer el ranking', [
+      [barras('d', 'p'), '<b>A la derecha, terminás con más dólares.</b> A la izquierda, con menos.'],
+      [circulos(['p', 20], ['d', 20]), '<b>Celeste es plata en pesos.</b> Verde, en dólares.'],
+      [`<span class="copa">${ico('trophy')}</span>`, '<b>La copa es del que más rinde</b> con el plazo y el dólar que elegiste en Hoy.'],
+      [ico('lock'), '<b>El candado avisa un tope.</b> Lo que lo pasa no rinde.'],
+    ]],
+    fondos: ['Cómo leer los fondos', [
+      [barras('p', 'd'), '<b>Celeste: le ganó al dólar</b> en el último año. Verde: perdió contra el dólar.'],
+      [ajies(3), '<b>Más ajíes, más riesgo.</b> Puede subir mucho o bajar mucho.'],
+      [`<svg class="platito" viewBox="0 0 160 160"><circle cx="80" cy="80" r="78" fill="var(--hondo)"/>${sector(0, 0.65)} fill="var(--r1)"/>${sector(0.65, 1)} fill="var(--r2)"/></svg>`, '<b>El plato es tu receta.</b> Mové las barras y ves cómo le fue a esa mezcla.'],
+      [ico('info'), '<b>Es lo que ya pasó.</b> No asegura lo que viene.'],
+    ]],
+    precios: ['Cómo leer el changuito', [
+      [cosa('milk', '') + cosa('apple', ''), '<b>Los 25 productos</b> que comprabas al empezar.'],
+      [cosa('candy', 'no') + cosa('donut', 'no'), '<b>Apagados:</b> ya no te alcanza para esos.'],
+      [cosa('milk', 'extra') + cosa('apple', 'extra'), '<b>En amarillo:</b> los que ahora podés sumar.'],
+      [`<span class="fuego">${ico('flame')}</span>`, '<b>La llama es la inflación:</b> cuánto subieron los precios.'],
+    ]],
+    historia: ['Cómo leer la historia', [
+      [circulos(['p', 22], ['d', 22]), '<b>Cada círculo es una carrera</b> de Mercado Pago contra el dólar. Celeste: ganaron los pesos. Verde: ganó el dólar.'],
+      [circulos(['p', 9], ['p', 26]), '<b>Más grande, más ventaja.</b>'],
+      [ico('pointer'), '<b>Tocá un círculo</b> para ver las fechas y por cuánto ganó.'],
+    ]],
+    techo: ['Cómo leer el techo', [
+      ['<i class="ln t"></i>', '<b>La punteada es el techo.</b> Si el mayorista llega ahí, el Banco Central sale a vender dólares.'],
+      ['<i class="zona"></i>', '<b>La zona verde es lo que falta:</b> cuánto puede subir el mayorista.'],
+      ['<i class="ln d"></i>', '<b>La línea verde es el USDC.</b> El techo no lo frena, porque rige solo para el mayorista.'],
+      [ico('pointer'), '<b>Pasá el dedo por el gráfico</b> para ver cada día.'],
+    ]],
+  }[clave];
+}
+function abrirAyuda(clave) {
+  const [titulo, filas, escena = ''] = guia(clave);
+  $('#ayudaTitulo').textContent = titulo;
+  $('#ayudaEscena').innerHTML = escena;
+  $('#ayudaGuia').innerHTML = filas.map(([d, t]) => `<li><span class="dib" aria-hidden="true">${d}</span><p>${t}</p></li>`).join('');
+  $('#ayuda').showModal();
+  $('#ayuda').scrollTop = 0;
+}
+
 /* ------------------------------------------------------------ estado y armado */
 function estado() {
   const k = ['usdc', 'dolares', 'fciMp'].map((x) => ESTADO[x]?.tipo);
@@ -449,6 +505,9 @@ function eventos() {
   });
   $('#burbujas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { semanaSel = +b.dataset.s; historia(); $(`#burbujas [data-s="${semanaSel}"]`).focus({ preventScroll: true }); } });
   $('#refrescar').addEventListener('click', async () => { $('#refrescar').classList.add('gira'); await cargarVivo(); $('#refrescar').classList.remove('gira'); pintar(); });
+
+  $$('[data-ayuda]').forEach((b) => b.addEventListener('click', () => abrirAyuda(b.dataset.ayuda || (actual() === 'donde' ? P.donde : actual()))));
+  $('#ayuda').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
   const dlg = $('#ajustes');
   const campos = $$('#ajustes [data-p]');

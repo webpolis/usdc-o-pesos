@@ -14,6 +14,8 @@ Una carrera entre tus dólares y la "bici" en pesos. El que llega más lejos es 
 | **Historia** | ¿Quién ganó antes? | Una carrera por semana durante el último año. |
 | **Techo** | ¿Cuánto puede subir? | El dólar contra el techo de la banda del Banco Central. |
 
+El botón **?** de cada pantalla explica cómo leerla, con los mismos dibujos (función `guia` en `assets/app.js`).
+
 Celeste siempre es pesos, verde siempre es dólares y amarillo es quién gana.
 
 ## Archivos

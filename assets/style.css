@@ -300,6 +300,47 @@ dialog .redondo { background: var(--hondo); }
 .letra { font-size: .86rem; color: var(--tinta2); } ul.letra li { padding: 4px 0; }
 #fuentes li { display: flex; justify-content: space-between; gap: 12px; font-size: .86rem; padding: 5px 0; } #fuentes small { color: var(--tinta2); text-align: right; }
 
+/* ------------------------------------------------ ayuda */
+.ayuda { font-size: 1.2rem; font-weight: 780; }
+.cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.cabeza .grande { margin: 0; font-size: clamp(1.5rem, 7vw, 2.3rem); }
+.cabeza .ayuda { flex: none; background: var(--hondo); }
+.escenas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 10px; }
+.escena { background: var(--fondo); border-radius: 18px; padding: 10px 10px 14px; text-align: center; }
+.escena p { font-size: .88rem; line-height: 1.25; margin: 12px 0 9px; text-wrap: balance; }
+.escena b { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 13px 4px 10px; color: #fff; font-weight: 700; }
+.escena b.p { background: var(--pesos); } .escena b.d { background: var(--dolar); }
+.mini { position: relative; height: 92px; }
+.mini > * { position: absolute; }
+.riel { left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--linea); }
+.riel.a { top: 46px; } .riel.b { top: 89px; }
+.meta { left: calc(50% - 1px); top: 49px; height: 40px; border-left: 2px dashed var(--pesos); }
+.mini .bici { left: 50%; top: 5px; width: 47px; height: 41px; margin-left: -23px; }
+.mini .moneda { left: var(--en); top: 57px; width: 32px; height: 32px; margin-left: -16px; animation: llega 1s var(--rueda) .2s both; }
+@keyframes llega { from { left: 10%; transform: rotate(-200deg); } }
+.mini .moneda::before, .mini .moneda::after, .dib .moneda::before, .dib .moneda::after { display: none; }
+.mini .moneda, .dib .moneda { cursor: inherit; }
+.guia li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; align-items: center; min-height: 58px; padding: 7px 0; }
+.guia p { font-size: .95rem; line-height: 1.35; }
+.guia p b { font-weight: 720; }
+.dib { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.dib .bici { width: 56px; height: 50px; margin: 0; }
+.dib .moneda { width: 42px; height: 42px; margin: 0; }
+.dib .futurito { width: 56px; height: 34px; fill: none; }
+.dib .copia { background: var(--cielo-dolar); color: #fff; }
+.dib .copia .pulso { border-color: var(--cielo-dolar); }
+.dib .copa { width: 40px; height: 40px; }
+.dib > .i, .dib .fuego .i { width: 28px; height: 28px; }
+.dib .ej { width: 60px; } .dib .barra-d { margin: 5px 0; }
+.dib .ajies { margin: 0; }
+.dib .platito { width: 46px; height: 46px; }
+.dib .cosa.no { color: var(--tinta2); opacity: .4; stroke-dasharray: 2.2 3; }
+.dib .cosa.extra { background: var(--sol); color: #12203a; border-radius: 7px; }
+.dib .fuego { color: #d6382c; }
+.dib .ln { width: 52px; }
+.dib .zona { width: 52px; height: 32px; border-radius: 6px; background: var(--dolar-claro); }
+@media (prefers-color-scheme: dark) { .escena b { color: #08121f; } .dib .fuego { color: #ef6a5b; } }
+
 /* ------------------------------------------------ escritorio: la carrera siempre a la vista */
 @media (min-width: 980px) {
   .app { max-width: 1120px; display: grid; grid-template-columns: 500px minmax(0, 1fr); gap: 36px; padding: 28px 24px 48px; align-items: start; }
@@ -313,7 +354,7 @@ dialog .redondo { background: var(--hondo); }
   .resto .vista { padding: 26px 0; max-width: 540px; }
   dialog { margin: auto; border-radius: 26px; }
 }
-@media (max-width: 359px) { .futuros { grid-template-columns: 1fr 1fr; } .plazos button { font-size: .76rem; } }
+@media (max-width: 359px) { .barra h1 { font-size: .9rem; } .futuros { grid-template-columns: 1fr 1fr; } .plazos button { font-size: .76rem; } }
 
 @media (prefers-color-scheme: dark) { .icono, .sello.p, .sello.d, .parada .i { color: #08121f; } }
 dialog summary { font-weight: 640; color: var(--tinta); }
